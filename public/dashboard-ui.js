@@ -413,8 +413,9 @@ function renderBuildingControls() {
                     }
                 }
 
+                const formattedDur = formatTaskButtonDuration(t.duration);
                 html += `<button type="button" class="${btnClass}" style="font-size: 11px; padding: 6px 8px;" title="${btnTitle}" onclick="quickAddTimer('${safeName}', ${b.queue_group_id}, ${t.duration})">
-                    ${taskIcon} ${t.name}${btnExtra}
+                    ${taskIcon} ${t.name}, ${formattedDur}${btnExtra}
                 </button>`;
             });
         } else {
@@ -426,6 +427,25 @@ function renderBuildingControls() {
 
     container.dataset.ctrlSig = nextCtrlSig;
     container.innerHTML = html;
+}
+
+function formatTaskButtonDuration(secondsInput) {
+    const totalSec = Math.max(0, Math.round(Number(secondsInput) || 0));
+    if (totalSec < 60) {
+        return `${totalSec}с`;
+    }
+    if (totalSec < 3600) {
+        const mins = Math.floor(totalSec / 60);
+        return `${mins}м`;
+    }
+    if (totalSec < 86400) {
+        const hours = Math.floor(totalSec / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        return `${hours}ч ${String(mins).padStart(2, '0')}м`;
+    }
+    const days = Math.floor(totalSec / 86400);
+    const hours = Math.floor((totalSec % 86400) / 3600);
+    return `${days}д ${hours}ч`;
 }
 
 // Вспомогательный выбор эмодзи по названию (для обратной совместимости)

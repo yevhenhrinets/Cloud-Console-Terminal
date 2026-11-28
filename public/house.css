@@ -308,10 +308,44 @@ body.theme-light .room-label {
     z-index: 2;
 }
 
+.house-flex-room {
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    border: 3px solid rgba(71, 85, 105, 0.85);
+    z-index: 1;
+}
+
+.house-flex-door-v {
+    position: absolute;
+    width: 8px;
+    margin-left: -4px;
+    background: #1e293b;
+    border-top: 2px solid #38bdf8;
+    border-bottom: 2px solid #38bdf8;
+    z-index: 3;
+    pointer-events: none;
+}
+
+.house-flex-door-h {
+    position: absolute;
+    height: 8px;
+    margin-top: -4px;
+    background: #1e293b;
+    border-left: 2px solid #38bdf8;
+    border-right: 2px solid #38bdf8;
+    z-index: 3;
+    pointer-events: none;
+}
+
 [data-theme="light"] .house-quad-door-v,
 [data-theme="light"] .house-quad-door-h,
+[data-theme="light"] .house-flex-door-v,
+[data-theme="light"] .house-flex-door-h,
 body.theme-light .house-quad-door-v,
-body.theme-light .house-quad-door-h {
+body.theme-light .house-quad-door-h,
+body.theme-light .house-flex-door-v,
+body.theme-light .house-flex-door-h {
     background: #e2e8f0;
 }
 
@@ -420,6 +454,9 @@ body.theme-light .house-quad-tag {
 .room-item[data-id="sofa2"],
 .room-item[data-id="table3"],
 .room-item[data-id="hall3_table"],
+.room-item[data-id="bed1"],
+.room-item[data-id="dresser1"],
+.room-item[data-id="closet1"],
 .room-item[data-id="bed3"],
 .room-item[data-id="room3_bed"] {
     z-index: 8;
@@ -640,6 +677,16 @@ body.theme-light .house-quad-tag {
     border-color: rgba(248, 113, 113, 0.9);
     color: #ffffff;
 }
+.house-action-btn-curtain {
+    border-color: rgba(56, 189, 248, 0.55);
+    background: rgba(2, 132, 199, 0.25);
+    color: #bae6fd;
+}
+.house-action-btn-curtain:hover {
+    background: rgba(2, 132, 199, 0.45);
+    border-color: rgba(56, 189, 248, 0.9);
+    color: #ffffff;
+}
 [data-theme="light"] .house-item-action-bar,
 body.theme-light .house-item-action-bar {
     background: rgba(255, 255, 255, 0.97);
@@ -667,6 +714,12 @@ body.theme-light .house-action-btn-hide {
 body.theme-light .house-action-btn-hide:hover {
     background: #fee2e2;
     border-color: #ef4444;
+}
+[data-theme="light"] .house-action-btn-curtain,
+body.theme-light .house-action-btn-curtain {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+    color: #0369a1;
 }
 
 /* Скрываем холст через visibility до окончания расчёта геометрии (без display:none, чтобы layoutAllBoards сработал до показа без скачка/мерцания) */

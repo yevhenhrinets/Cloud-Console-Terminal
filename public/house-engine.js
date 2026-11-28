@@ -124,8 +124,23 @@
         return Math.min(Number(item.w) || 0, Number(item.h) || 0) <= DOOR_WIDTH_TILES;
     }
 
+    function getContainingFlexibleRoomIndex(room, col, row, w, h) {
+        if (!room || !Array.isArray(room.flexibleRooms) || room.flexibleRooms.length === 0) return -1;
+        for (let i = 0; i < room.flexibleRooms.length; i++) {
+            const rr = room.flexibleRooms[i];
+            if (col >= rr.col && row >= rr.row && (col + w) <= (rr.col + rr.w) && (row + h) <= (rr.row + rr.h)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     function straddlesQuadrantWall(room, col, row, w, h) {
-        if (!room || !room.quadrants) return false;
+        if (!room) return false;
+        if (Array.isArray(room.flexibleRooms) && room.flexibleRooms.length > 0) {
+            return getContainingFlexibleRoomIndex(room, col, row, w, h) === -1;
+        }
+        if (!room.quadrants) return false;
         const c1 = Math.floor(col / 8);
         const c2 = Math.floor((col + w - 1) / 8);
         const r1 = Math.floor(row / 8);
@@ -134,7 +149,11 @@
     }
 
     function getItemQuadrant(room, col, row, w, h) {
-        if (!room || !room.quadrants) return 0;
+        if (!room) return 0;
+        if (Array.isArray(room.flexibleRooms) && room.flexibleRooms.length > 0) {
+            return getContainingFlexibleRoomIndex(room, col, row, w, h);
+        }
+        if (!room.quadrants) return 0;
         if (straddlesQuadrantWall(room, col, row, w, h)) return -1;
         const colsPerSide = room.colsPerSide || Math.max(2, Math.round(room.gridW / 8));
         const qCol = Math.floor(col / 8);
@@ -263,12 +282,12 @@
         for (const item of room.items) {
             const candidate = savedMap[item.id];
             if (candidate && typeof candidate === 'object') {
-                if (Number(candidate.baseW) >= 1 && Number(candidate.baseW) <= 8) {
+                if (Number(candidate.baseW) >= 1 && Number(candidate.baseW) <= 16) {
                     if (item.baseW !== Number(candidate.baseW)) changed = true;
                     item.baseW = Number(candidate.baseW);
                     item.customStyled = true;
                 }
-                if (Number(candidate.baseH) >= 1 && Number(candidate.baseH) <= 8) {
+                if (Number(candidate.baseH) >= 1 && Number(candidate.baseH) <= 16) {
                     if (item.baseH !== Number(candidate.baseH)) changed = true;
                     item.baseH = Number(candidate.baseH);
                     item.customStyled = true;
@@ -281,6 +300,16 @@
                 if (typeof candidate.shape === 'string' && candidate.shape) {
                     if (item.shape !== candidate.shape) changed = true;
                     item.shape = candidate.shape;
+                    item.customStyled = true;
+                }
+                if (Number(candidate.doors) >= 2 && item.doors !== Number(candidate.doors)) {
+                    item.doors = Number(candidate.doors);
+                    item.customStyled = true;
+                    changed = true;
+                }
+                if (candidate.curtainState === 'open' || candidate.curtainState === 'closed') {
+                    if (item.curtainState !== candidate.curtainState) changed = true;
+                    item.curtainState = candidate.curtainState;
                     item.customStyled = true;
                 }
                 if (candidate.queueId !== undefined && Number.isFinite(Number(candidate.queueId))) {
@@ -377,6 +406,8 @@
             if (item.shape && (item.customStyled || item.shape !== 'rect')) entry.shape = item.shape;
             if (item.customStyled && item.baseW) entry.baseW = item.baseW;
             if (item.customStyled && item.baseH) entry.baseH = item.baseH;
+            if (item.doors && Number(item.doors) >= 2) entry.doors = Number(item.doors);
+            if (item.curtainState === 'open' || item.curtainState === 'closed') entry.curtainState = item.curtainState;
             if (item.queueId !== undefined) entry.queueId = Number(item.queueId) || 0;
             payload[item.id] = entry;
         });
@@ -658,8 +689,20 @@
                 const blanketOp = pal ? '0.65' : '0.32';
                 const stroke = pal ? pal.stroke : '#1e293b';
                 if (bw < bh) {
-                    // Вертикальная кровать (стандарт X < Y, например 1x2: изголовье сверху, длина по Y)
                     const single = bw === 1;
+                    if (bh / bw >= 1.8) {
+                        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="24 12 336 672" preserveAspectRatio="none" role="img" aria-label="Кровать" class="appliance-object">
+                            <rect x="44" y="26" width="296" height="58" rx="16" fill="${head}" stroke="${stroke}" stroke-width="12"/>
+                            <rect x="52" y="68" width="280" height="584" rx="22" fill="${base}" stroke="${stroke}" stroke-width="12"/>
+                            <rect x="74" y="92" width="236" height="536" rx="16" fill="#f8fafc" stroke="${stroke}" stroke-width="10"/>
+                            ${single
+                                ? `<rect x="108" y="114" width="168" height="86" rx="16" fill="#e2e8f0" stroke="${stroke}" stroke-width="8"/>`
+                                : `<rect x="92" y="114" width="92" height="86" rx="14" fill="#e2e8f0" stroke="${stroke}" stroke-width="8"/><rect x="200" y="114" width="92" height="86" rx="14" fill="#e2e8f0" stroke="${stroke}" stroke-width="8"/>`}
+                            <path d="M74 242h236v370a16 16 0 0 1-16 16H90a16 16 0 0 1-16-16V242z" fill="${blanket}" opacity="${blanketOp}" stroke="${stroke}" stroke-width="10"/>
+                            <rect x="74" y="232" width="236" height="32" rx="8" fill="#bae6fd" opacity="0.75" stroke="${stroke}" stroke-width="8"/>
+                        </svg>`;
+                    }
+                    // Вертикальная кровать (стандарт X < Y, например 1x2: изголовье сверху, длина по Y)
                     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="96 20 320 472" preserveAspectRatio="none" role="img" aria-label="Кровать" class="appliance-object">
                         <rect x="128" y="36" width="256" height="52" rx="14" fill="${head}" stroke="${stroke}" stroke-width="12"/>
                         <rect x="136" y="72" width="240" height="396" rx="20" fill="${base}" stroke="${stroke}" stroke-width="12"/>
@@ -672,8 +715,20 @@
                     </svg>`;
                 }
                 if (bw > bh) {
-                    // Горизонтальная кровать (X > Y, например 2x1: изголовье слева, длина по X)
                     const single = bh === 1;
+                    if (bw / bh >= 1.8) {
+                        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 24 672 336" preserveAspectRatio="none" role="img" aria-label="Кровать" class="appliance-object">
+                            <rect x="26" y="44" width="58" height="296" rx="16" fill="${head}" stroke="${stroke}" stroke-width="12"/>
+                            <rect x="68" y="52" width="584" height="280" rx="22" fill="${base}" stroke="${stroke}" stroke-width="12"/>
+                            <rect x="92" y="74" width="536" height="236" rx="16" fill="#f8fafc" stroke="${stroke}" stroke-width="10"/>
+                            ${single
+                                ? `<rect x="114" y="108" width="86" height="168" rx="16" fill="#e2e8f0" stroke="${stroke}" stroke-width="8"/>`
+                                : `<rect x="114" y="92" width="86" height="92" rx="14" fill="#e2e8f0" stroke="${stroke}" stroke-width="8"/><rect x="114" y="200" width="86" height="92" rx="14" fill="#e2e8f0" stroke="${stroke}" stroke-width="8"/>`}
+                            <path d="M242 74h370a16 16 0 0 1 16 16v204a16 16 0 0 1-16 16H242V74z" fill="${blanket}" opacity="${blanketOp}" stroke="${stroke}" stroke-width="10"/>
+                            <rect x="232" y="74" width="32" height="236" rx="8" fill="#bae6fd" opacity="0.75" stroke="${stroke}" stroke-width="8"/>
+                        </svg>`;
+                    }
+                    // Горизонтальная кровать (X > Y, например 2x1: изголовье слева, длина по X)
                     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 96 472 320" preserveAspectRatio="none" role="img" aria-label="Кровать" class="appliance-object">
                         <g transform="rotate(-90 256 256)">
                             <rect x="128" y="36" width="256" height="52" rx="14" fill="${head}" stroke="${stroke}" stroke-width="12"/>
@@ -731,12 +786,72 @@
             }
             case 'closet': {
                 const body = pal ? pal.main : '#cbd5e1';
+                const trim = pal ? pal.dark : '#94a3b8';
                 const stroke = pal ? pal.stroke : '#1e293b';
-                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="64 36 384 440" preserveAspectRatio="${aspect}" class="appliance-object">
+                const isThreeDoor = Number(opts.doors) === 3 || Math.max(bw, bh) >= 3;
+                if (isThreeDoor) {
+                    if (bw < bh) {
+                        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="48 24 416 464" preserveAspectRatio="none" role="img" aria-label="Шкаф (3 двери)" class="appliance-object">
+                            <rect x="64" y="40" width="384" height="432" rx="16" fill="${body}" stroke="${stroke}" stroke-width="12"/>
+                            <rect x="80" y="56" width="352" height="400" rx="10" fill="${trim}" opacity="0.22"/>
+                            <line x1="64" y1="184" x2="448" y2="184" stroke="${stroke}" stroke-width="10"/>
+                            <line x1="64" y1="328" x2="448" y2="328" stroke="${stroke}" stroke-width="10"/>
+                            <rect x="292" y="144" width="68" height="12" rx="6" fill="${stroke}"/>
+                            <rect x="292" y="250" width="68" height="12" rx="6" fill="${stroke}"/>
+                            <rect x="292" y="356" width="68" height="12" rx="6" fill="${stroke}"/>
+                        </svg>`;
+                    }
+                    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="24 48 464 416" preserveAspectRatio="none" role="img" aria-label="Шкаф (3 двери)" class="appliance-object">
+                        <rect x="40" y="64" width="432" height="384" rx="16" fill="${body}" stroke="${stroke}" stroke-width="12"/>
+                        <rect x="56" y="80" width="400" height="352" rx="10" fill="${trim}" opacity="0.22"/>
+                        <line x1="184" y1="64" x2="184" y2="448" stroke="${stroke}" stroke-width="10"/>
+                        <line x1="328" y1="64" x2="328" y2="448" stroke="${stroke}" stroke-width="10"/>
+                        <rect x="148" y="220" width="12" height="72" rx="6" fill="${stroke}"/>
+                        <rect x="250" y="220" width="12" height="72" rx="6" fill="${stroke}"/>
+                        <rect x="352" y="220" width="12" height="72" rx="6" fill="${stroke}"/>
+                    </svg>`;
+                }
+                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="64 36 384 440" preserveAspectRatio="${aspect}" role="img" aria-label="Шкаф" class="appliance-object">
                     <rect x="80" y="48" width="352" height="416" rx="16" fill="${body}" stroke="${stroke}" stroke-width="12"/>
                     <line x1="256" y1="48" x2="256" y2="464" stroke="${stroke}" stroke-width="12"/>
                     <rect x="232" y="220" width="12" height="64" rx="6" fill="${stroke}"/>
                     <rect x="268" y="220" width="12" height="64" rx="6" fill="${stroke}"/>
+                </svg>`;
+            }
+            case 'dresser': {
+                const tp = pal || THING_SVG_PALETTES.brown;
+                if (bw < bh) {
+                    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="120 16 272 480" preserveAspectRatio="none" role="img" aria-label="Комод" class="appliance-object">
+                        <g transform="rotate(90 256 256)">
+                            <rect x="44" y="136" width="424" height="240" rx="18" fill="${tp.main}" stroke="${tp.stroke}" stroke-width="12"/>
+                            <rect x="68" y="156" width="376" height="48" rx="10" fill="${tp.light}" opacity="0.55"/>
+                            <rect x="76" y="224" width="170" height="124" rx="10" fill="${tp.dark}" stroke="${tp.stroke}" stroke-width="8"/>
+                            <rect x="266" y="224" width="170" height="124" rx="10" fill="${tp.dark}" stroke="${tp.stroke}" stroke-width="8"/>
+                            <rect x="136" y="274" width="50" height="14" rx="7" fill="#f8fafc"/>
+                            <rect x="326" y="274" width="50" height="14" rx="7" fill="#f8fafc"/>
+                        </g>
+                    </svg>`;
+                }
+                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 120 480 272" preserveAspectRatio="${aspect}" role="img" aria-label="Комод" class="appliance-object">
+                    <rect x="44" y="136" width="424" height="240" rx="18" fill="${tp.main}" stroke="${tp.stroke}" stroke-width="12"/>
+                    <rect x="68" y="156" width="376" height="48" rx="10" fill="${tp.light}" opacity="0.55"/>
+                    <rect x="76" y="224" width="170" height="124" rx="10" fill="${tp.dark}" stroke="${tp.stroke}" stroke-width="8"/>
+                    <rect x="266" y="224" width="170" height="124" rx="10" fill="${tp.dark}" stroke="${tp.stroke}" stroke-width="8"/>
+                    <rect x="136" y="274" width="50" height="14" rx="7" fill="#f8fafc"/>
+                    <rect x="326" y="274" width="50" height="14" rx="7" fill="#f8fafc"/>
+                </svg>`;
+            }
+            case 'sink': {
+                const body = pal ? pal.main : '#f8fafc';
+                const rim = pal ? pal.dark : '#cbd5e1';
+                const stroke = pal ? pal.stroke : '#334155';
+                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="48 48 416 416" preserveAspectRatio="${aspect}" role="img" aria-label="Умывальник" class="appliance-object">
+                    <rect x="76" y="80" width="360" height="340" rx="44" fill="${body}" stroke="${stroke}" stroke-width="14"/>
+                    <rect x="108" y="156" width="296" height="224" rx="64" fill="#e0f2fe" stroke="${rim}" stroke-width="12"/>
+                    <circle cx="256" cy="272" r="24" fill="#475569" stroke="${stroke}" stroke-width="6"/>
+                    <rect x="238" y="102" width="36" height="64" rx="14" fill="#94a3b8" stroke="${stroke}" stroke-width="8"/>
+                    <circle cx="194" cy="126" r="16" fill="#ef4444" stroke="${stroke}" stroke-width="6"/>
+                    <circle cx="318" cy="126" r="16" fill="#38bdf8" stroke="${stroke}" stroke-width="6"/>
                 </svg>`;
             }
             case 'laptop':
@@ -787,21 +902,32 @@
                     <line x1="292" y1="168" x2="292" y2="344" stroke="${pal ? pal.deep : '#64748b'}" stroke-width="16"/>
                     <line x1="368" y1="168" x2="368" y2="344" stroke="${pal ? pal.deep : '#64748b'}" stroke-width="16"/>
                 </svg>`;
-            case 'window':
+            case 'window': {
+                const curtainsClosed = String(opts.curtainState || 'open').toLowerCase() === 'closed';
+                const frameColor = pal ? pal.main : '#e2e8f0';
+                const strokeColor = pal ? pal.stroke : '#1e293b';
+                const curtainBody = pal ? pal.dark : '#475569';
+                const curtainFold = pal ? pal.deep : '#1e293b';
+                const innerWindow = curtainsClosed
+                    ? `<rect x="128" y="48" width="224" height="416" rx="14" fill="${frameColor}" stroke="${strokeColor}" stroke-width="12"/>
+                       <rect x="148" y="68" width="184" height="376" rx="10" fill="${curtainBody}" stroke="${strokeColor}" stroke-width="8"/>
+                       <line x1="186" y1="72" x2="186" y2="440" stroke="${curtainFold}" stroke-width="10"/>
+                       <line x1="240" y1="68" x2="240" y2="444" stroke="${strokeColor}" stroke-width="12"/>
+                       <line x1="294" y1="72" x2="294" y2="440" stroke="${curtainFold}" stroke-width="10"/>`
+                    : `<rect x="128" y="48" width="224" height="416" rx="14" fill="${frameColor}" stroke="${strokeColor}" stroke-width="12"/>
+                       <rect x="150" y="72" width="180" height="176" rx="8" fill="#38bdf8" opacity="0.65" stroke="${strokeColor}" stroke-width="8"/>
+                       <rect x="150" y="264" width="180" height="176" rx="8" fill="#38bdf8" opacity="0.65" stroke="${strokeColor}" stroke-width="8"/>
+                       <rect x="138" y="58" width="204" height="28" rx="8" fill="${curtainBody}" stroke="${strokeColor}" stroke-width="6"/>
+                       <rect x="138" y="426" width="204" height="28" rx="8" fill="${curtainBody}" stroke="${strokeColor}" stroke-width="6"/>`;
                 if (bw > bh) {
-                    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 96 472 320" preserveAspectRatio="none" class="appliance-object">
-                        <g transform="rotate(-90 256 256)">
-                            <rect x="128" y="48" width="224" height="416" rx="14" fill="${pal ? pal.main : '#e2e8f0'}" stroke="${pal ? pal.stroke : '#1e293b'}" stroke-width="12"/>
-                            <rect x="150" y="72" width="180" height="176" rx="8" fill="#38bdf8" opacity="0.6" stroke="#1e293b" stroke-width="8"/>
-                            <rect x="150" y="264" width="180" height="176" rx="8" fill="#38bdf8" opacity="0.6" stroke="#1e293b" stroke-width="8"/>
-                        </g>
+                    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 96 472 320" preserveAspectRatio="none" role="img" aria-label="${curtainsClosed ? 'Окно (шторы закрыты)' : 'Окно'}" class="appliance-object">
+                        <g transform="rotate(-90 256 256)">${innerWindow}</g>
                     </svg>`;
                 }
-                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="96 20 320 472" preserveAspectRatio="none" class="appliance-object">
-                    <rect x="128" y="48" width="224" height="416" rx="14" fill="${pal ? pal.main : '#e2e8f0'}" stroke="${pal ? pal.stroke : '#1e293b'}" stroke-width="12"/>
-                    <rect x="150" y="72" width="180" height="176" rx="8" fill="#38bdf8" opacity="0.6" stroke="#1e293b" stroke-width="8"/>
-                    <rect x="150" y="264" width="180" height="176" rx="8" fill="#38bdf8" opacity="0.6" stroke="#1e293b" stroke-width="8"/>
+                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="96 20 320 472" preserveAspectRatio="none" role="img" aria-label="${curtainsClosed ? 'Окно (шторы закрыты)' : 'Окно'}" class="appliance-object">
+                    ${innerWindow}
                 </svg>`;
+            }
             case 'conditioner':
                 if (bw < bh) {
                     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="128 32 256 448" preserveAspectRatio="none" class="appliance-object">
@@ -881,6 +1007,8 @@
         el.dataset.h = String(Number(thing.h) || 2);
         el.dataset.col = String(Number(thing.col) || 0);
         el.dataset.row = String(Number(thing.row) || 0);
+        if (thing.doors && Number(thing.doors) >= 2) el.dataset.doors = String(Number(thing.doors));
+        if (thing.curtainState) el.dataset.curtainState = String(thing.curtainState);
         if (thing.rot) el.dataset.rot = String(normalizeRotationDeg(thing.rot));
         if (thing.hidden) el.dataset.hidden = '1';
         el.title = `${thing.name} (${el.dataset.w}×${el.dataset.h}${hasQueue ? ', Queue #' + thing.queueId : ''} — удерживайте 0.7с для действий и перемещения)`;
@@ -897,9 +1025,99 @@
             );
         }
 
-        el.innerHTML = buildThingInnerSvg(thing.type, { color: thing.color, shape: thing.shape, w: thing.w, h: thing.h }) +
-            `<span class="house-thing-caption">${escapeHtml(thing.name)}${hasQueue ? ' #' + Number(thing.queueId) : ''}</span>`;
+        el.innerHTML = buildThingInnerSvg(thing.type, {
+            color: thing.color,
+            shape: thing.shape,
+            w: thing.w,
+            h: thing.h,
+            doors: thing.doors,
+            curtainState: thing.curtainState
+        }) + `<span class="house-thing-caption">${escapeHtml(thing.name)}${hasQueue ? ' #' + Number(thing.queueId) : ''}</span>`;
         return el;
+    }
+
+    function computeTouchingRoomDoors(roomsList) {
+        if (window.HouseLayoutEngine && typeof window.HouseLayoutEngine.getTouchingRoomDoors === 'function') {
+            return window.HouseLayoutEngine.getTouchingRoomDoors(roomsList);
+        }
+        const list = Array.isArray(roomsList) ? roomsList : [];
+        const doors = [];
+        for (let i = 0; i < list.length; i++) {
+            for (let j = i + 1; j < list.length; j++) {
+                const a = list[i];
+                const b = list[j];
+                if (a.col + a.w === b.col || b.col + b.w === a.col) {
+                    const edgeCol = (a.col + a.w === b.col) ? b.col : a.col;
+                    const minR = Math.max(a.row, b.row);
+                    const maxR = Math.min(a.row + a.h, b.row + b.h);
+                    if (maxR - minR >= DOOR_WIDTH_TILES) {
+                        const startRow = minR + Math.floor(((maxR - minR) - DOOR_WIDTH_TILES) / 2);
+                        doors.push({ orientation: 'v', col: edgeCol, row: startRow, size: DOOR_WIDTH_TILES });
+                    }
+                } else if (a.row + a.h === b.row || b.row + b.h === a.row) {
+                    const edgeRow = (a.row + a.h === b.row) ? b.row : a.row;
+                    const minC = Math.max(a.col, b.col);
+                    const maxC = Math.min(a.col + a.w, b.col + b.w);
+                    if (maxC - minC >= DOOR_WIDTH_TILES) {
+                        const startCol = minC + Math.floor(((maxC - minC) - DOOR_WIDTH_TILES) / 2);
+                        doors.push({ orientation: 'h', col: startCol, row: edgeRow, size: DOOR_WIDTH_TILES });
+                    }
+                }
+            }
+        }
+        return doors;
+    }
+
+    function renderFlexibleRoomsOverlay(boardEl, flexRooms, gridW, gridH) {
+        if (!boardEl || !Array.isArray(flexRooms) || flexRooms.length === 0) return;
+        const old = boardEl.querySelector('.house-quadrants-overlay');
+        if (old) old.remove();
+
+        const gw = Math.max(1, Number(gridW) || 16);
+        const gh = Math.max(1, Number(gridH) || 16);
+        const overlay = document.createElement('div');
+        overlay.className = 'house-quadrants-overlay house-flex-overlay';
+        overlay.setAttribute('aria-hidden', 'true');
+
+        const tints = [
+            'rgba(56, 189, 248, 0.045)',
+            'rgba(251, 191, 36, 0.055)',
+            'rgba(16, 185, 129, 0.055)',
+            'rgba(148, 163, 184, 0.11)',
+            'rgba(168, 85, 247, 0.06)',
+            'rgba(244, 114, 182, 0.05)'
+        ];
+
+        let html = '';
+        flexRooms.forEach((r, idx) => {
+            const leftPct = ((r.col / gw) * 100).toFixed(4);
+            const topPct = ((r.row / gh) * 100).toFixed(4);
+            const wPct = ((r.w / gw) * 100).toFixed(4);
+            const hPct = ((r.h / gh) * 100).toFixed(4);
+            const tint = tints[idx % tints.length];
+            const icon = r.tagIcon ? `${r.tagIcon} ` : '🚪 ';
+            html += `<div class="house-flex-room" data-room-id="${escapeHtml(r.id || '')}" style="left:${leftPct}%;top:${topPct}%;width:${wPct}%;height:${hPct}%;background:${tint};">
+                <span class="house-quad-tag" style="left: 8px; bottom: 8px;">${escapeHtml(icon + (r.name || 'Комната'))} (${r.w}×${r.h})</span>
+            </div>`;
+        });
+
+        const doors = computeTouchingRoomDoors(flexRooms);
+        doors.forEach(d => {
+            if (d.orientation === 'v') {
+                const lPct = ((d.col / gw) * 100).toFixed(4);
+                const tPct = ((d.row / gh) * 100).toFixed(4);
+                const hPct = ((d.size / gh) * 100).toFixed(4);
+                html += `<div class="house-flex-door-v" style="left:${lPct}%;top:${tPct}%;height:${hPct}%;" title="Проход шириной ${d.size} плитки"></div>`;
+            } else {
+                const lPct = ((d.col / gw) * 100).toFixed(4);
+                const tPct = ((d.row / gh) * 100).toFixed(4);
+                const wPct = ((d.size / gw) * 100).toFixed(4);
+                html += `<div class="house-flex-door-h" style="left:${lPct}%;top:${tPct}%;width:${wPct}%;" title="Проход шириной ${d.size} плитки"></div>`;
+            }
+        });
+
+        overlay.innerHTML = html;
+        boardEl.prepend(overlay);
     }
 
     function renderDynamicRoomsOverlay(boardEl, roomsList, colsPerSide, rowsPerSide) {
@@ -997,41 +1215,62 @@
         const userRooms = Array.isArray(houseRecord.rooms) ? houseRecord.rooms : [];
         const userThings = Array.isArray(houseRecord.things) ? houseRecord.things : [];
 
+        const bp = isBuiltin && window.HouseLayoutEngine && window.HouseLayoutEngine.BUILTIN_HOUSE_BLUEPRINTS
+            ? window.HouseLayoutEngine.BUILTIN_HOUSE_BLUEPRINTS[houseRecord.id]
+            : null;
+        const flexRooms = (window.HouseLayoutEngine && typeof window.HouseLayoutEngine.getFlexibleRoomsForHouse === 'function')
+            ? window.HouseLayoutEngine.getFlexibleRoomsForHouse(houseRecord, bp)
+            : null;
+        const geom = (window.UserHousesSync && typeof window.UserHousesSync.getGridGeometry === 'function')
+            ? window.UserHousesSync.getGridGeometry(houseRecord)
+            : { colsPerSide: 2, rowsPerSide: 2, gridW: roomCfg.gridW || 16, gridH: roomCfg.gridH || 16 };
+
         if (!isBuiltin) {
             // Для обычного аккаунта (или нового дома) убираем встроенную мебель root-шаблона
             boardEl.querySelectorAll('.room-item:not([data-user-thing="1"])').forEach(el => el.remove());
             cfgCopy.defaults = {};
             cfgCopy.legacyRooms = [];
 
-            const geom = (window.UserHousesSync && typeof window.UserHousesSync.getGridGeometry === 'function')
-                ? window.UserHousesSync.getGridGeometry(houseRecord)
-                : { colsPerSide: 2, rowsPerSide: 2, gridW: 16, gridH: 16 };
-
             cfgCopy.colsPerSide = geom.colsPerSide;
             cfgCopy.rowsPerSide = geom.rowsPerSide;
             cfgCopy.gridW = geom.gridW;
             cfgCopy.gridH = geom.gridH;
-            cfgCopy.quadrants = userRooms.length > 0;
+            cfgCopy.quadrants = (flexRooms && flexRooms.length > 0) || userRooms.length > 0;
             cfgCopy.dynamicRooms = userRooms;
+            cfgCopy.flexibleRooms = (flexRooms && flexRooms.length > 0) ? flexRooms : null;
 
-            if (userRooms.length === 0) {
+            if ((!flexRooms || flexRooms.length === 0) && userRooms.length === 0) {
                 renderEmptyHouseOverlay(boardEl, houseRecord);
                 if (labelEl) labelEl.textContent = `🏠 ${houseRecord.name} — пустой дом`;
             } else {
-                renderDynamicRoomsOverlay(boardEl, userRooms, geom.colsPerSide, geom.rowsPerSide);
+                if (flexRooms && flexRooms.length > 0) {
+                    renderFlexibleRoomsOverlay(boardEl, flexRooms, geom.gridW, geom.gridH);
+                } else {
+                    renderDynamicRoomsOverlay(boardEl, userRooms, geom.colsPerSide, geom.rowsPerSide);
+                }
                 userThings.forEach(thing => {
                     const el = createCustomThingElement(thing, houseRecord);
                     boardEl.appendChild(el);
                     cfgCopy.defaults[thing.id] = { col: Number(thing.col) || 0, row: Number(thing.row) || 0 };
                 });
                 if (labelEl) {
-                    labelEl.textContent = `🏠 ${houseRecord.name} — ${userRooms.length} комн. (${geom.gridW}×${geom.gridH})`;
+                    const roomCnt = (flexRooms && flexRooms.length) || userRooms.length;
+                    labelEl.textContent = `🏠 ${houseRecord.name} — ${roomCnt} комн. (${geom.gridW}×${geom.gridH})`;
                 }
             }
             document.title = `Cloud Terminal — ${houseRecord.name}`;
         } else {
             if (houseRecord.quadrantLayout && typeof houseRecord.quadrantLayout === 'object') {
                 cfgCopy.quadrantLayout = resolveQuadrantLayout(houseRecord.quadrantLayout);
+            }
+            if (flexRooms && flexRooms.length > 0) {
+                cfgCopy.flexibleRooms = flexRooms;
+                cfgCopy.colsPerSide = geom.colsPerSide;
+                cfgCopy.rowsPerSide = geom.rowsPerSide;
+                cfgCopy.gridW = geom.gridW;
+                cfgCopy.gridH = geom.gridH;
+                cfgCopy.quadrants = true;
+                renderFlexibleRoomsOverlay(boardEl, flexRooms, geom.gridW, geom.gridH);
             }
             // Для встроенного дома root добавляем пользовательские вещи поверх встроенного плана
             userThings.forEach(thing => {
@@ -1042,8 +1281,11 @@
             if (labelEl && houseRecord.name) {
                 const def = typeof window.getHouseDefinition === 'function' ? window.getHouseDefinition(houseRecord.id) : null;
                 const isRenamed = Boolean(def && def.name && houseRecord.name !== def.name);
-                if (isRenamed || (activeEffectiveCfg && activeEffectiveCfg.isQueryHouse)) {
-                    const icon = houseRecord.number === 2 ? '🏡' : (houseRecord.number === 3 ? '🏘️' : '🏠');
+                const icon = houseRecord.number === 2 ? '🏡' : (houseRecord.number === 3 ? '🏘️' : '🏠');
+                if (flexRooms && flexRooms.length > 0) {
+                    labelEl.textContent = `${icon} ${houseRecord.name} — ${geom.gridW}×${geom.gridH} (${flexRooms.length} комн.)`;
+                    document.title = `Cloud Terminal — ${houseRecord.name}`;
+                } else if (isRenamed || (activeEffectiveCfg && activeEffectiveCfg.isQueryHouse)) {
                     labelEl.textContent = `${icon} ${houseRecord.name} — Единый квадрат 16×16 (4 × 8×8)`;
                     document.title = `Cloud Terminal — ${houseRecord.name}`;
                 }
@@ -1081,8 +1323,18 @@
 
         const isBuiltin = !houseRecord || Boolean(houseRecord.builtin);
         const dynRooms = houseRecord && Array.isArray(houseRecord.rooms) ? houseRecord.rooms : [];
+        const flexRooms = (activeRoom && Array.isArray(activeRoom.flexibleRooms) && activeRoom.flexibleRooms.length > 0)
+            ? activeRoom.flexibleRooms
+            : ((houseRecord && Array.isArray(houseRecord.flexibleRooms) && houseRecord.flexibleRooms.length > 0) ? houseRecord.flexibleRooms : null);
 
-        if (isBuiltin) {
+        if (flexRooms && flexRooms.length > 0) {
+            html += `<span class="top-nav-sep"></span>`;
+            flexRooms.forEach((r, idx) => {
+                const ref = r.id ? `'${escapeHtml(r.id)}'` : idx;
+                const icon = r.tagIcon || '🚪';
+                html += `<button type="button" onclick="jumpToQuadrant(${ref})">${escapeHtml(icon)} ${escapeHtml(r.name)}</button>`;
+            });
+        } else if (isBuiltin) {
             html += `
                 <span class="top-nav-sep"></span>
                 <button type="button" onclick="jumpToQuadrant('kitchen')">🍳 Кухня</button>
@@ -1146,14 +1398,17 @@
             gridW: Number(roomCfg.gridW) || 16,
             gridH: Number(roomCfg.gridH) || 16,
             dynamicRooms: Array.isArray(roomCfg.dynamicRooms) ? roomCfg.dynamicRooms : null,
+            flexibleRooms: Array.isArray(roomCfg.flexibleRooms) ? roomCfg.flexibleRooms : null,
             boardEl,
             gridOverlay,
             targetBox,
             items: []
         };
 
-        if (room.quadrants && boardEl && !room.dynamicRooms) {
+        if (room.quadrants && boardEl && !room.dynamicRooms && !room.flexibleRooms) {
             ensureQuadrantsOverlay(boardEl, roomCfg.quadrantLabels || null, quadrantLayout);
+        } else if (room.flexibleRooms && boardEl) {
+            renderFlexibleRoomsOverlay(boardEl, room.flexibleRooms, room.gridW, room.gridH);
         }
 
         room.items = domItems.map(el => {
@@ -1163,6 +1418,8 @@
             const name = el.dataset.name || undefined;
             const color = el.dataset.color || null;
             const shape = el.dataset.shape || (id === 'hall3_table' ? 'corner' : 'rect');
+            const doors = el.dataset.doors !== undefined ? Number(el.dataset.doors) : undefined;
+            const curtainState = el.dataset.curtainState || undefined;
             const queueIdAttr = el.dataset.queueId !== undefined ? Number(el.dataset.queueId) : undefined;
             const baseW = Number(el.dataset.w) || 2;
             const baseH = Number(el.dataset.h) || 2;
@@ -1181,6 +1438,8 @@
                 name,
                 color,
                 shape,
+                doors,
+                curtainState,
                 queueId: queueIdAttr,
                 baseW,
                 baseH,
@@ -1218,8 +1477,10 @@
             }
         }
 
-        if (room.quadrants && boardEl && !room.dynamicRooms) {
+        if (room.quadrants && boardEl && !room.dynamicRooms && !room.flexibleRooms) {
             ensureQuadrantsOverlay(boardEl, roomCfg.quadrantLabels || null, room.quadrantLayout, true);
+        } else if (room.flexibleRooms && boardEl) {
+            renderFlexibleRoomsOverlay(boardEl, room.flexibleRooms, room.gridW, room.gridH);
         }
 
         return room;
@@ -1369,7 +1630,9 @@
                     const changed = applyLayoutMap(room, chosenLayout);
                     const savedPayload = saveRoomLayoutLocalOnly(room, chosenTs || Date.now());
                     if (changed) {
-                        if (room.quadrants && room.boardEl && !room.dynamicRooms) {
+                        if (room.flexibleRooms && room.boardEl) {
+                            renderFlexibleRoomsOverlay(room.boardEl, room.flexibleRooms, room.gridW, room.gridH);
+                        } else if (room.quadrants && room.boardEl && !room.dynamicRooms) {
                             ensureQuadrantsOverlay(room.boardEl, null, room.quadrantLayout, true);
                         }
                         room.items.forEach(item => applyItemGeometry(item));
@@ -1383,12 +1646,6 @@
                 } else if (hasLocalSaved && localTs > chosenTs && window.HouseLayoutSync) {
                     const localPayload = getCurrentLayoutPayload(room);
                     window.HouseLayoutSync.saveAndSyncHouseLayout(room.id, localPayload, syncUser, localTs);
-                } else if (!chosenLayout && !hasLocalSaved && window.HouseLayoutSync && Array.isArray(room.items) && room.items.length > 0) {
-                    const initTs = Date.now();
-                    const initPayload = saveRoomLayoutLocalOnly(room, initTs);
-                    if (initPayload) {
-                        window.HouseLayoutSync.saveAndSyncHouseLayout(room.id, initPayload, syncUser, initTs);
-                    }
                 }
             }
         } catch (e) {
@@ -1506,14 +1763,27 @@
         item.el.style.width = (item.w * tilePx) + 'px';
         item.el.style.height = (item.h * tilePx) + 'px';
 
-        const renderSig = item.customStyled ? `${item.thingType || inferTypeFromId(item.id)}|${item.color || ''}|${item.shape || 'rect'}|${item.baseW}x${item.baseH}` : '';
+        const resolvedType = String(item.thingType || inferTypeFromId(item.id) || '').toLowerCase();
+        const shouldRebuildSvg = Boolean(
+            item.customStyled ||
+            resolvedType === 'window' ||
+            resolvedType === 'dresser' ||
+            resolvedType === 'sink' ||
+            (resolvedType === 'closet' && (Number(item.doors) === 3 || Math.max(item.baseW, item.baseH) >= 3)) ||
+            (resolvedType === 'bed' && item.baseW !== item.baseH)
+        );
+        const renderSig = shouldRebuildSvg
+            ? `${resolvedType}|${item.color || ''}|${item.shape || 'rect'}|${item.baseW}x${item.baseH}|${item.doors || ''}|${item.curtainState || ''}`
+            : '';
         if (renderSig && item._renderedStyleSig !== renderSig) {
             const oldSvg = item.el.querySelector('.appliance-object');
-            const newHtml = buildThingInnerSvg(item.thingType || inferTypeFromId(item.id), {
+            const newHtml = buildThingInnerSvg(resolvedType, {
                 color: item.color,
                 shape: item.shape,
                 w: item.baseW,
-                h: item.baseH
+                h: item.baseH,
+                doors: item.doors,
+                curtainState: item.curtainState
             });
             if (oldSvg) {
                 oldSvg.outerHTML = newHtml;
@@ -1582,29 +1852,48 @@
         const room = roomsState[0];
         if (!viewport || !room || !room.boardEl) return;
 
-        const halfW = 8 * tilePx;
-        const halfH = 8 * tilePx;
-        let coords = [0, 0];
+        let targetOffsetX = 0;
+        let targetOffsetY = 0;
+        let boxW = 8 * tilePx;
+        let boxH = 8 * tilePx;
 
-        if (typeof quadKeyOrIdx === 'number' || /^\d+$/.test(String(quadKeyOrIdx))) {
-            const idx = Number(quadKeyOrIdx);
-            const colsPerSide = room.colsPerSide || 2;
-            coords = [idx % colsPerSide, Math.floor(idx / colsPerSide)];
+        if (Array.isArray(room.flexibleRooms) && room.flexibleRooms.length > 0) {
+            const keyLower = String(quadKeyOrIdx || '').trim().toLowerCase();
+            let found = room.flexibleRooms.find(r =>
+                String(r.id || '').toLowerCase() === keyLower ||
+                String(r.name || '').toLowerCase() === keyLower
+            );
+            if (!found && /^\d+$/.test(keyLower)) {
+                const idx = Number(keyLower);
+                found = room.flexibleRooms.find(r => Number(r.slotIndex) === idx) || room.flexibleRooms[idx];
+            }
+            if (found) {
+                targetOffsetX = found.col * tilePx;
+                targetOffsetY = found.row * tilePx;
+                boxW = found.w * tilePx;
+                boxH = found.h * tilePx;
+            }
         } else {
-            const layout = room.quadrantLayout || DEFAULT_QUADRANT_LAYOUT;
-            coords = layout[quadKeyOrIdx] || DEFAULT_QUADRANT_LAYOUT[quadKeyOrIdx] || [0, 0];
+            let coords = [0, 0];
+            if (typeof quadKeyOrIdx === 'number' || /^\d+$/.test(String(quadKeyOrIdx))) {
+                const idx = Number(quadKeyOrIdx);
+                const colsPerSide = room.colsPerSide || 2;
+                coords = [idx % colsPerSide, Math.floor(idx / colsPerSide)];
+            } else {
+                const layout = room.quadrantLayout || DEFAULT_QUADRANT_LAYOUT;
+                coords = layout[quadKeyOrIdx] || DEFAULT_QUADRANT_LAYOUT[quadKeyOrIdx] || [0, 0];
+            }
+            targetOffsetX = coords[0] * boxW;
+            targetOffsetY = coords[1] * boxH;
         }
-
-        const targetOffsetX = coords[0] * halfW;
-        const targetOffsetY = coords[1] * halfH;
 
         const vpRect = viewport.getBoundingClientRect();
         const boardRect = room.boardEl.getBoundingClientRect();
         const boardLeftInScroll = (boardRect.left - vpRect.left) + viewport.scrollLeft;
         const boardTopInScroll = (boardRect.top - vpRect.top) + viewport.scrollTop;
 
-        const targetLeft = Math.max(0, boardLeftInScroll + targetOffsetX - Math.max(0, (viewport.clientWidth - halfW) / 2));
-        const targetTop = Math.max(0, boardTopInScroll + targetOffsetY - Math.max(0, (viewport.clientHeight - halfH - 56) / 2));
+        const targetLeft = Math.max(0, boardLeftInScroll + targetOffsetX - Math.max(0, (viewport.clientWidth - boxW) / 2));
+        const targetTop = Math.max(0, boardTopInScroll + targetOffsetY - Math.max(0, (viewport.clientHeight - boxH - 56) / 2));
 
         viewport.scrollTo({
             left: targetLeft,
@@ -1622,7 +1911,7 @@
             jumpToQuadrant('hall', true);
             return;
         }
-        if (targetKey === 'room' || targetKey === 'corridor') {
+        if (targetKey === 'room' || targetKey === 'corridor' || targetKey === 'bathroom') {
             jumpToQuadrant(targetKey, true);
             return;
         }
@@ -1687,6 +1976,9 @@
                 </svg>
                 <span>Скрыть</span>
             </button>
+            <button type="button" id="house-btn-curtain-toggle" class="house-action-btn house-action-btn-curtain" style="display: none;" title="Открыть / закрыть шторы" aria-label="Открыть или закрыть шторы">
+                <span>🪟 Шторы</span>
+            </button>
             <button type="button" id="house-btn-rotate-cw" class="house-action-btn" title="Повернуть по часовой стрелке (+90°)" aria-label="Повернуть по часовой стрелке">
                 <span>+90°</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1710,6 +2002,11 @@
             e.preventDefault();
             e.stopPropagation();
             hideSelectedItem();
+        });
+        bar.querySelector('#house-btn-curtain-toggle').addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleSelectedWindowCurtains();
         });
         bar.querySelector('#house-btn-rotate-cw').addEventListener('click', (e) => {
             e.preventDefault();
@@ -1735,6 +2032,15 @@
         }
         const bar = ensureItemActionBar();
         if (bar) {
+            const curtainBtn = bar.querySelector('#house-btn-curtain-toggle');
+            const isWin = String(item.thingType || inferTypeFromId(item.id)).toLowerCase() === 'window';
+            if (curtainBtn) {
+                curtainBtn.style.display = isWin ? 'inline-flex' : 'none';
+                if (isWin) {
+                    const isClosed = String(item.curtainState || 'open').toLowerCase() === 'closed';
+                    curtainBtn.innerHTML = isClosed ? '<span>🪟 Открыть шторы</span>' : '<span>🪟 Закрыть шторы</span>';
+                }
+            }
             bar.classList.add('visible');
         }
         const toast = document.getElementById('house-drag-toast');
@@ -1834,6 +2140,25 @@
             }
             selectRoomItem(item);
             showHouseDragToast(`👁️ «${getItemDisplayName(item)}» возвращён`);
+            return true;
+        });
+    }
+
+    function toggleSelectedWindowCurtains() {
+        const item = selectedItem;
+        if (!item || !item.room || item.hidden) return Promise.resolve(false);
+        const houseRef = getActiveHouseCmdRef();
+
+        return enqueueConsoleAction(async () => {
+            const res = await runHouseConsoleCommand('toggle curtains', [item.id, 'of house'], houseRef, item.room);
+            applyItemGeometry(item);
+            if (!res || res.style === 'output-error') {
+                showHouseDragToast((res && res.response) || '❌ Не удалось переключить шторы');
+                return false;
+            }
+            selectRoomItem(item);
+            const isClosed = String(item.curtainState || 'open').toLowerCase() === 'closed';
+            showHouseDragToast(isClosed ? `🪟 «${getItemDisplayName(item)}»: шторы закрыты` : `🪟 «${getItemDisplayName(item)}»: шторы открыты`);
             return true;
         });
     }
@@ -2468,7 +2793,7 @@
         initInteractions();
 
         const hash = String(window.location.hash || '').replace(/^#/, '').toLowerCase();
-        if (hash === 'hall' || hash === 'kitchen' || hash === 'room' || hash === 'corridor') {
+        if (hash && (['hall', 'kitchen', 'room', 'corridor', 'bathroom'].includes(hash) || (roomsState[0] && Array.isArray(roomsState[0].flexibleRooms) && roomsState[0].flexibleRooms.some(r => String(r.id || '').toLowerCase() === hash)))) {
             jumpToQuadrant(hash, false);
         }
 
@@ -2496,7 +2821,7 @@
             window.location.reload();
         });
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/service-worker.js?v=20261127_1', { updateViaCache: 'none' })
+            navigator.serviceWorker.register('/service-worker.js?v=20261128_1', { updateViaCache: 'none' })
                 .then((reg) => {
                     if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
                 })
@@ -2563,6 +2888,7 @@
         selectRoomItem,
         clearSelectedItem,
         rotateSelectedItem,
+        toggleSelectedWindowCurtains,
         hideSelectedItem,
         unhideRoomItem,
         restoreHiddenItems,

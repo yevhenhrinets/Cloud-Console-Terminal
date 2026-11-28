@@ -8,7 +8,7 @@
     <meta http-equiv="Expires" content="0">
     <title>Cloud Terminal — Dashboard</title>
 
-    <link rel="manifest" href="/manifest.json?v=20261127_1">
+    <link rel="manifest" href="/manifest.json?v=20261128_1">
     <meta name="theme-color" content="#0f172a">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,13 +17,13 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     
-    <link rel="stylesheet" href="/style.css?v=20261127_1">
-    <link rel="stylesheet" href="/dashboard.css?v=20261127_1">
+    <link rel="stylesheet" href="/style.css?v=20261128_1">
+    <link rel="stylesheet" href="/dashboard.css?v=20261128_1">
     
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="/api.js?v=20261127_1"></script>
-    <script src="/helpers.js?v=20261127_1"></script>
-    <script src="/localization.js?v=20261127_1"></script>
+    <script src="/api.js?v=20261128_1"></script>
+    <script src="/helpers.js?v=20261128_1"></script>
+    <script src="/localization.js?v=20261128_1"></script>
 </head>
 <body>
 
@@ -69,8 +69,8 @@
         <div class="badge">Загрузка склада...</div>
     </div>
 
-    <script src="/dashboard-logic.js?v=20261127_1"></script>
-    <script src="/dashboard-ui.js?v=20261127_1"></script>
+    <script src="/dashboard-logic.js?v=20261128_1"></script>
+    <script src="/dashboard-ui.js?v=20261128_1"></script>
     <script>
     if ('serviceWorker' in navigator) {
         let swRefreshing = false;
@@ -80,7 +80,7 @@
             window.location.reload();
         });
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/service-worker.js?v=20261127_1', { updateViaCache: 'none' })
+            navigator.serviceWorker.register('/service-worker.js?v=20261128_1', { updateViaCache: 'none' })
                 .then((reg) => {
                     if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
                 })

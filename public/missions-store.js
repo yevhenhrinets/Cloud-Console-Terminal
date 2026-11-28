@@ -72,6 +72,19 @@
         return Number.isFinite(ms) ? ms : 0;
     }
 
+    function getLocalDateKey(dateInput = new Date()) {
+        const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+        if (isNaN(d.getTime())) return '';
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
+    function isDailyMission(raw) {
+        return Boolean(raw && (raw.is_daily === true || raw.is_daily === 'true' || raw.daily === true));
+    }
+
     function isCancelledStatus(raw) {
         return String(raw && raw.status || '').toLowerCase() === 'cancelled';
     }
@@ -86,6 +99,11 @@
         const isClosed = cancelled || Boolean(raw.completed_at || raw.status === 'completed');
         const createdAt = raw.created_at || new Date().toISOString();
         const completedAt = isClosed ? (raw.completed_at || new Date().toISOString()) : null;
+        const dailyFlag = isDailyMission(raw);
+        let completedLocalDate = raw.completed_local_date ? String(raw.completed_local_date) : null;
+        if (!completedLocalDate && isClosed && completedAt && dailyFlag) {
+            completedLocalDate = getLocalDateKey(completedAt);
+        }
         return {
             id: String(raw.id),
             title: String(raw.title || ''),
@@ -95,7 +113,9 @@
             created_display: raw.created_display || getFormattedTimezone(createdAt),
             completed_at: completedAt,
             completed_display: isClosed ? (raw.completed_display || getFormattedTimezone(completedAt)) : null,
-            created_by: raw.created_by || 'guest'
+            created_by: raw.created_by || 'guest',
+            is_daily: dailyFlag,
+            completed_local_date: isClosed ? completedLocalDate : null
         };
     }
 
@@ -103,6 +123,7 @@
         const cancelled = isCancelledStatus(m);
         const isClosed = cancelled || Boolean(m.completed_at || m.status === 'completed');
         const createdAt = m.created_at || new Date().toISOString();
+        const dailyFlag = isDailyMission(m);
         return {
             id: String(m.id),
             title: String(m.title || ''),
@@ -112,8 +133,27 @@
             created_display: m.created_display || getFormattedTimezone(createdAt),
             completed_at: isClosed ? m.completed_at : null,
             completed_display: isClosed ? (m.completed_display || getFormattedTimezone(m.completed_at)) : null,
-            created_by: m.created_by || 'guest'
+            created_by: m.created_by || 'guest',
+            is_daily: dailyFlag,
+            completed_local_date: isClosed && m.completed_local_date ? String(m.completed_local_date) : null
         };
+    }
+
+    function stripDailyColumns(rows) {
+        return (rows || []).map(row => {
+            if (!row || typeof row !== 'object') return row;
+            const copy = { ...row };
+            delete copy.is_daily;
+            delete copy.completed_local_date;
+            return copy;
+        });
+    }
+
+    function isMissingDailyColumnError(err) {
+        if (!err) return false;
+        const code = String(err.code || '').toUpperCase();
+        const msg = String(err.message || err.details || err.hint || err || '').toLowerCase();
+        return code === 'PGRST204' || code === '42703' || msg.includes('is_daily') || msg.includes('completed_local_date');
     }
 
     function rowDiffersFromDb(localNorm, remoteRaw) {
@@ -124,7 +164,9 @@
             Number(localNorm.position) !== Number(r.position) ||
             String(localNorm.title) !== String(r.title) ||
             String(localNorm.created_at || '') !== String(r.created_at || '') ||
-            String(localNorm.completed_at || '') !== String(r.completed_at || '')
+            String(localNorm.completed_at || '') !== String(r.completed_at || '') ||
+            Boolean(localNorm.is_daily) !== Boolean(r.is_daily) ||
+            String(localNorm.completed_local_date || '') !== String(r.completed_local_date || '')
         );
     }
 
@@ -132,6 +174,9 @@
         return list
             .filter(m => !isClosedMission(m))
             .sort((a, b) => {
+                const dailyA = isDailyMission(a) ? 1 : 0;
+                const dailyB = isDailyMission(b) ? 1 : 0;
+                if (dailyA !== dailyB) return dailyA - dailyB;
                 const posA = (a.position === null || a.position === undefined || Number(a.position) <= 0) ? 999999 : Number(a.position);
                 const posB = (b.position === null || b.position === undefined || Number(b.position) <= 0) ? 999999 : Number(b.position);
                 if (posA !== posB) return posA - posB;
@@ -321,7 +366,9 @@
                     if (Array.isArray(parsed)) {
                         const normalized = parsed.map(normalizeRecord);
                         this.syncLocksFromList(normalized);
-                        this.missions = this.enforceCompletionWatermark(normalized).list;
+                        const safe = this.enforceCompletionWatermark(normalized).list;
+                        this.missions = safe;
+                        this.resetExpiredDailyMissions(false);
                         this.reindexActiveMissions();
                     }
                 } catch (e) {
@@ -466,11 +513,55 @@
             return formatTimeAgo(dateInput, nowMs);
         }
 
+        resetExpiredDailyMissions(persist = true) {
+            if (!Array.isArray(this.missions) || this.missions.length === 0) return false;
+            const todayKey = getLocalDateKey();
+            const now = new Date();
+            const nowIso = now.toISOString();
+            const nowDisplay = getFormattedTimezone(now);
+            let changed = false;
+
+            this.missions.forEach(m => {
+                if (!m || !isDailyMission(m) || !isClosedMission(m)) return;
+                const closedDay = m.completed_local_date || (m.completed_at ? getLocalDateKey(m.completed_at) : '');
+                if (closedDay && closedDay !== todayKey) {
+                    const prevCompMs = toTimeMs(m.completed_at);
+                    const safeMs = Math.max(now.getTime(), prevCompMs > 0 ? prevCompMs + 1000 : now.getTime());
+                    const safeIso = new Date(safeMs).toISOString();
+                    m.status = 'pending';
+                    m.completed_at = null;
+                    m.completed_display = null;
+                    m.completed_local_date = null;
+                    m.created_at = safeIso;
+                    m.created_display = nowDisplay || getFormattedTimezone(safeIso);
+                    this.removeCompletionLock(m.id);
+                    this.enqueueOp('restore', {
+                        id: String(m.id),
+                        restored_at: safeIso,
+                        created_at: m.created_at,
+                        created_display: m.created_display,
+                        dailyReset: true
+                    });
+                    changed = true;
+                }
+            });
+
+            if (changed) {
+                this.reindexActiveMissions();
+                if (persist) {
+                    this.saveLocal();
+                }
+            }
+            return changed;
+        }
+
         getActiveMissions() {
+            this.resetExpiredDailyMissions(true);
             return sortActiveList(this.missions);
         }
 
         getCompletedMissions() {
+            this.resetExpiredDailyMissions(true);
             return this.missions
                 .filter(m => isClosedMission(m))
                 .sort((a, b) => {
@@ -485,12 +576,16 @@
         }
 
         getAllMissions() {
+            this.resetExpiredDailyMissions(true);
             return [...this.missions].sort((a, b) => {
                 const aDone = isClosedMission(a);
                 const bDone = isClosedMission(b);
                 if (!aDone && bDone) return -1;
                 if (aDone && !bDone) return 1;
                 if (!aDone && !bDone) {
+                    const dailyA = isDailyMission(a) ? 1 : 0;
+                    const dailyB = isDailyMission(b) ? 1 : 0;
+                    if (dailyA !== dailyB) return dailyA - dailyB;
                     const posA = (a.position === null || a.position === undefined || Number(a.position) <= 0) ? 999999 : Number(a.position);
                     const posB = (b.position === null || b.position === undefined || Number(b.position) <= 0) ? 999999 : Number(b.position);
                     if (posA !== posB) return posA - posB;
@@ -575,7 +670,9 @@
                             created_display: p.created_display || getFormattedTimezone(createdAt),
                             completed_at: null,
                             completed_display: null,
-                            created_by: p.created_by || 'guest'
+                            created_by: p.created_by || 'guest',
+                            is_daily: Boolean(p.is_daily),
+                            completed_local_date: null
                         });
                         dirtyIds.add(id);
                     }
@@ -602,6 +699,7 @@
                             target.completed_at = completedAt;
                             target.completed_display = completedDisplay;
                             target.status = targetStatus;
+                            target.completed_local_date = p.completed_local_date || (target.is_daily ? getLocalDateKey(completedAt) : null);
                         }
                         this.recordCompletionLock(target);
                         dirtyIds.add(id);
@@ -620,6 +718,7 @@
                             const active = sortActiveList(Array.from(workingMap.values()));
                             target.completed_at = null;
                             target.completed_display = null;
+                            target.completed_local_date = null;
                             target.status = 'pending';
                             target.created_at = p.created_at || restoreIso;
                             target.created_display = p.created_display || getFormattedTimezone(target.created_at);
@@ -706,13 +805,25 @@
 
         async upsertRemoteMissions(rows, reqOpts = {}) {
             if (!rows || rows.length === 0) return [];
-            if (window.supabaseDirectApi) {
-                return await window.supabaseDirectApi.upsert('missions', rows, reqOpts);
-            }
-            if (window.supabaseClient) {
-                const { data, error } = await window.supabaseClient.from('missions').upsert(rows, { onConflict: 'id' }).select();
-                if (error) throw error;
-                return data;
+            const execUpsert = async (payloadRows) => {
+                if (window.supabaseDirectApi) {
+                    return await window.supabaseDirectApi.upsert('missions', payloadRows, reqOpts);
+                }
+                if (window.supabaseClient) {
+                    const { data, error } = await window.supabaseClient.from('missions').upsert(payloadRows, { onConflict: 'id' }).select();
+                    if (error) throw error;
+                    return data;
+                }
+                return [];
+            };
+            try {
+                return await execUpsert(rows);
+            } catch (err) {
+                if (isMissingDailyColumnError(err)) {
+                    this._missingDailyColumnsInDb = true;
+                    return await execUpsert(stripDailyColumns(rows));
+                }
+                throw err;
             }
         }
 
@@ -727,7 +838,10 @@
                         op.payload.orderedIds.forEach(id => touchedIds.add(String(id)));
                     }
                 });
-                const rows = this.missions.filter(m => touchedIds.has(String(m.id))).map(toDbRow);
+                let rows = this.missions.filter(m => touchedIds.has(String(m.id))).map(toDbRow);
+                if (this._missingDailyColumnsInDb) {
+                    rows = stripDailyColumns(rows);
+                }
                 if (rows.length > 0) {
                     window.supabaseDirectApi.upsert('missions', rows, { keepalive: true }).catch(() => {});
                 }
@@ -777,10 +891,24 @@
                 const opsSnapshot = [...this.pendingOps].sort((a, b) => (a.ts - b.ts) || ((a.seq || 0) - (b.seq || 0)));
 
                 // 1. Загружаем актуальное состояние из Supabase
-                const remoteRecords = await this.fetchRemoteMissions();
-                if (!Array.isArray(remoteRecords)) {
+                const rawRemoteRecords = await this.fetchRemoteMissions();
+                if (!Array.isArray(rawRemoteRecords)) {
                     throw new Error('Supabase вернул пустой или некорректный ответ');
                 }
+
+                const localById = new Map();
+                (this.missions || []).forEach(m => {
+                    if (m && m.id) localById.set(String(m.id), m);
+                });
+
+                const remoteRecords = rawRemoteRecords.map(r => {
+                    if (!r || !r.id) return r;
+                    const loc = localById.get(String(r.id));
+                    if (loc && r.is_daily === undefined && loc.is_daily) {
+                        return { ...r, is_daily: true, completed_local_date: r.completed_local_date ?? loc.completed_local_date ?? null };
+                    }
+                    return r;
+                });
 
                 const remoteById = new Map();
                 remoteRecords.forEach(r => {
@@ -815,6 +943,7 @@
 
                     if (this.pendingOps.length === 0) {
                         this.missions = safeList;
+                        this.resetExpiredDailyMissions(false);
                         this.saveLocal();
                     } else {
                         this._syncRequestedAgain = true;
@@ -908,11 +1037,12 @@
             }
         }
 
-        async addMission(title, createdBy = 'guest', placement = 'end') {
+        async addMission(title, createdBy = 'guest', placement = 'end', isDaily = false) {
             const cleanTitle = (title || '').trim();
             if (!cleanTitle) throw new Error('Текст поручения не может быть пустым');
 
-            const isStart = placement === 'start' || placement === 'top' || placement === 'beginning';
+            const dailyFlag = Boolean(isDaily);
+            const isStart = !dailyFlag && (placement === 'start' || placement === 'top' || placement === 'beginning');
             const normalizedPlacement = isStart ? 'start' : 'end';
 
             const active = this.getActiveMissions();
@@ -930,7 +1060,9 @@
                 created_display: getFormattedTimezone(now),
                 completed_at: null,
                 completed_display: null,
-                created_by: createdBy || 'guest'
+                created_by: createdBy || 'guest',
+                is_daily: dailyFlag,
+                completed_local_date: null
             };
 
             if (isStart) {
@@ -941,6 +1073,7 @@
             } else {
                 this.missions.push(newMission);
             }
+            this.reindexActiveMissions();
 
             this.enqueueOp('add', {
                 id: newMission.id,
@@ -948,7 +1081,8 @@
                 placement: normalizedPlacement,
                 created_at: newMission.created_at,
                 created_display: newMission.created_display,
-                created_by: newMission.created_by
+                created_by: newMission.created_by,
+                is_daily: dailyFlag
             });
 
             this.saveLocal();
@@ -970,6 +1104,7 @@
             const completedDate = new Date(completedMs);
             mission.completed_at = completedDate.toISOString();
             mission.completed_display = getFormattedTimezone(completedDate);
+            mission.completed_local_date = mission.is_daily ? getLocalDateKey(completedDate) : null;
             mission.status = 'completed';
 
             this.recordCompletionLock(mission);
@@ -979,6 +1114,7 @@
                 id: String(mission.id),
                 completed_at: mission.completed_at,
                 completed_display: mission.completed_display,
+                completed_local_date: mission.completed_local_date,
                 status: 'completed'
             });
 
@@ -1000,6 +1136,7 @@
             const cancelledDate = new Date(cancelledMs);
             mission.completed_at = cancelledDate.toISOString();
             mission.completed_display = getFormattedTimezone(cancelledDate);
+            mission.completed_local_date = mission.is_daily ? getLocalDateKey(cancelledDate) : null;
             mission.status = 'cancelled';
 
             this.recordCompletionLock(mission);
@@ -1009,6 +1146,7 @@
                 id: String(mission.id),
                 completed_at: mission.completed_at,
                 completed_display: mission.completed_display,
+                completed_local_date: mission.completed_local_date,
                 status: 'cancelled'
             });
 
@@ -1033,6 +1171,7 @@
 
             mission.completed_at = null;
             mission.completed_display = null;
+            mission.completed_local_date = null;
             mission.status = 'pending';
             // Обновляем дату добавления на момент явного ручного возврата (> старого completed_at),
             // чтобы второе устройство с более старым created_at понимало, что это явный новый возврат.
@@ -1041,6 +1180,7 @@
             mission.position = active.length > 0 ? Math.max(...active.map(m => Number(m.position) || 0)) + 1 : 1;
 
             this.removeCompletionLock(mission.id);
+            this.reindexActiveMissions();
 
             this.enqueueOp('restore', {
                 id: String(mission.id),

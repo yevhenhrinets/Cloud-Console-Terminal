@@ -339,16 +339,30 @@
         }
     });
 
-    // 7. Команда edit directory / rename directory (строго в 2 этапа)
+    // 6.9. Строгий запрет неясного `rename` без указания сущности (house / directory)
+    CommandRegistry.register({
+        names: ['rename', 'переименовать', 'переименуй', 'перейменувати'],
+        description: 'Уточните объект переименования: rename house или rename directory',
+        category: 'FileSystem',
+        usage: 'rename house <старый> to <новый> | rename directory <старая> to <новая>',
+        handler: async () => {
+            return {
+                response: '⚠️ Укажите объект переименования:\n• Переименовать дом: `rename house` (или `rename house Дом 1 to Чапаева`)\n• Переименовать папку: `rename directory` (или `rename directory Папка 1 to Папка 2`)',
+                style: 'output-error'
+            };
+        }
+    });
+
+    // 7. Команда edit directory / rename directory (строго папки LocalFS: 1 строка, `;`-этапы или 3 шага)
     CommandRegistry.register({
         names: [
             'edit directory', 'rename directory',
             'edit folder', 'rename folder',
-            'переименовать папку'
+            'переименовать папку', 'перейменувати папку'
         ],
-        description: 'Переименование папки (строго в 2 этапа)',
+        description: 'Переименование папки LocalFS: rename directory Папка 1 to Папка 2 (или пошагово)',
         category: 'FileSystem',
-        usage: 'rename directory -> <старое> to <новое>',
+        usage: 'rename directory Папка 1 to Папка 2',
 
         handler: async (parameters, options = {}) => {
             if (!window.LocalFS) {
@@ -358,60 +372,109 @@
             const matchedCmd = String((parameters && parameters.matchedCmd) || 'rename directory').trim().toLowerCase();
             const raw = (parameters && parameters.raw_args ? String(parameters.raw_args) : '').trim();
 
+            const executeDirRename = async (oldNameInput, newNameInput) => {
+                const oldName = cleanArgString(oldNameInput);
+                const newName = cleanArgString(newNameInput);
+                if (!oldName || !newName) {
+                    return {
+                        response: '❌ Укажите старое и новое название папки (например: `rename directory Папка 1 to Папка 2`).',
+                        style: 'output-error'
+                    };
+                }
+                try {
+                    const res = await window.LocalFS.rename(oldName, newName);
+                    return {
+                        response: `✏️ Папка "${res.oldName}" успешно переименована в "${res.newName}"!`,
+                        style: 'output-success',
+                        undoAction: {
+                            type: 'local_fs_rename',
+                            oldName: res.oldName,
+                            newName: res.newName,
+                            description: `переименование папки ${res.oldName} → ${res.newName}`
+                        }
+                    };
+                } catch (err) {
+                    return {
+                        response: `❌ Ошибка переименования папки: ${err.message}`,
+                        style: 'output-error'
+                    };
+                }
+            };
+
             if (!(options && options.fromTwoStepBar)) {
                 if (raw) {
-                    return rejectInlineParamsError(matchedCmd, 'Test1 to Test2');
+                    const sepMatch = raw.match(/^(.*?)\s+(?:to|->|→|=>|в|на)\s+(.+)$/i);
+                    if (sepMatch) {
+                        return await executeDirRename(sepMatch[1], sepMatch[2]);
+                    }
+                    if (parameters && parameters.args && parameters.args.length >= 2) {
+                        return await executeDirRename(parameters.args[0], parameters.args.slice(1).join(' '));
+                    }
+                    return {
+                        response: `⚠️ Формат: \`${matchedCmd} <старое имя> to <новое имя>\` (например: \`rename directory Папка 1 to Папка 2\`).`,
+                        style: 'output-error'
+                    };
                 }
                 return {
-                    response: `✏️ Переименование папки (\`${matchedCmd}\`): введите \`<старое имя> to <новое имя>\` и нажмите Enter (или ✕ для отмены).`,
+                    response: `✏️ Переименование папки (\`${matchedCmd}\`, Шаг 1/2): введите текущее название папки (или \`<старое имя> to <новое имя>\`) и нажмите Enter.`,
                     style: 'output-info',
-                    commandPrefix: matchedCmd,
+                    commandSteps: [matchedCmd],
+                    nextStepLabel: 'directory',
                     inputValue: '',
-                    inputPlaceholder: 'Старое и новое имя (напр: Test1 to Test2)...'
+                    inputPlaceholder: 'directory: текущее название папки (напр: Папка 1)...'
                 };
             }
 
-            let oldName = '';
-            let newName = '';
+            const steps = Array.isArray(options.pendingSteps) && options.pendingSteps.length > 0
+                ? options.pendingSteps
+                : [matchedCmd];
+            const payload = String(options.stepPayload !== undefined ? options.stepPayload : raw).trim();
+            const baseCmd = steps[0] || matchedCmd;
 
-            if (raw.toLowerCase().includes(' to ')) {
-                const parts = raw.split(/\s+to\s+/i);
-                oldName = cleanArgString(parts[0]);
-                newName = cleanArgString(parts[1]);
-            } else if (raw.toLowerCase().includes(' в ')) {
-                const parts = raw.split(/\s+в\s+/i);
-                oldName = cleanArgString(parts[0]);
-                newName = cleanArgString(parts[1]);
-            } else if (parameters && parameters.args && parameters.args.length >= 2) {
-                oldName = cleanArgString(parameters.args[0]);
-                newName = cleanArgString(parameters.args.slice(1).join(' '));
-            }
-
-            if (!oldName || !newName) {
+            if (steps.length === 1) {
+                const inlineSep = payload.match(/^(.*?)\s+(?:to|->|→|=>|в|на)\s+(.+)$/i);
+                if (inlineSep) {
+                    return await executeDirRename(inlineSep[1], inlineSep[2]);
+                }
+                const oldName = cleanArgString(payload.replace(/^(?:directory|folder|папка)\s+/i, '').trim());
+                if (!oldName) {
+                    return {
+                        response: '⚠️ Введите текущее название папки (например: `Папка 1`).',
+                        style: 'output-error',
+                        commandSteps: [baseCmd],
+                        nextStepLabel: 'directory',
+                        inputValue: '',
+                        inputPlaceholder: 'directory: текущее название папки...'
+                    };
+                }
                 return {
-                    response: '❌ Укажите старое и новое название папки (например: `Test1 to Test2`).',
-                    style: 'output-error'
+                    response: `📁 Папка: "${oldName}" ➔ парсер добавил \`to\`.\n✏️ Шаг 2/2: введите новое название папки (например: \`Папка 2\`).`,
+                    style: 'output-info',
+                    commandSteps: [baseCmd, oldName, 'to'],
+                    nextStepLabel: 'new name',
+                    inputValue: '',
+                    inputPlaceholder: 'new name: новое название папки (напр: Папка 2)...'
                 };
             }
 
-            try {
-                const res = await window.LocalFS.rename(oldName, newName);
-                return {
-                    response: `✏️ Папка "${res.oldName}" успешно переименована в "${res.newName}"!`,
-                    style: 'output-success',
-                    undoAction: {
-                        type: 'local_fs_rename',
-                        oldName: res.oldName,
-                        newName: res.newName,
-                        description: `переименование папки ${res.oldName} → ${res.newName}`
-                    }
-                };
-            } catch (err) {
-                return {
-                    response: `❌ Ошибка переименования: ${err.message}`,
-                    style: 'output-error'
-                };
+            if (steps.length === 2) {
+                const lower = payload.toLowerCase();
+                if (['to', 'в', 'на', '->'].includes(lower)) {
+                    return {
+                        response: '✏️ Введите новое название папки (например: `Папка 2`).',
+                        style: 'output-info',
+                        commandSteps: [baseCmd, steps[1], 'to'],
+                        nextStepLabel: 'new name',
+                        inputValue: '',
+                        inputPlaceholder: 'new name: новое название папки (напр: Папка 2)...'
+                    };
+                }
+                const stripped = payload.replace(/^(?:to|в|на)\s+/i, '').trim();
+                return await executeDirRename(steps[1], stripped || payload);
             }
+
+            const newNameClean = payload.replace(/^(?:to|в|на|new name:?)\s+/i, '').trim() || payload;
+            return await executeDirRename(steps[1], newNameClean);
         }
     });
 

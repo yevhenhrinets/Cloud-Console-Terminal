@@ -8,8 +8,8 @@
     <meta http-equiv="Expires" content="0">
     <title>Поручения и Задания — Cloud Terminal</title>
     
-    <link rel="stylesheet" href="/style.css?v=20261127_1">
-    <link rel="stylesheet" href="/dashboard.css?v=20261127_1">
+    <link rel="stylesheet" href="/style.css?v=20261128_1">
+    <link rel="stylesheet" href="/dashboard.css?v=20261128_1">
     
     <style>
         :root {
@@ -179,6 +179,7 @@
         .add-buttons-group {
             display: flex;
             gap: 8px;
+            flex-wrap: wrap;
         }
 
         .btn-submit-add {
@@ -211,6 +212,25 @@
 
         .btn-add-start:hover {
             background: #0369a1;
+        }
+
+        .btn-daily-toggle {
+            background: var(--btn-bg);
+            color: var(--text-muted);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-daily-toggle:hover {
+            background: var(--btn-hover);
+            color: var(--text-main);
+            border-color: var(--accent-amber);
+        }
+
+        .btn-daily-toggle.is-daily-active {
+            background: rgba(245, 158, 11, 0.18);
+            color: #fbbf24;
+            border-color: rgba(245, 158, 11, 0.65);
+            box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.15);
         }
 
         .btn-add-end {
@@ -590,6 +610,21 @@
             white-space: nowrap;
         }
 
+        .badge-daily {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #fbbf24;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            padding: 2px 7px;
+            border-radius: 4px;
+            white-space: nowrap;
+            vertical-align: middle;
+        }
+
         .time-completed-val {
             font-family: monospace;
             font-size: 12px;
@@ -821,10 +856,10 @@
     </style>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="/api.js?v=20261127_1"></script>
-    <script src="/helpers.js?v=20261127_1"></script>
-    <script src="/localization.js?v=20261127_1"></script>
-    <script src="/missions-store.js?v=20261127_1"></script>
+    <script src="/api.js?v=20261128_1"></script>
+    <script src="/helpers.js?v=20261128_1"></script>
+    <script src="/localization.js?v=20261128_1"></script>
+    <script src="/missions-store.js?v=20261128_1"></script>
 </head>
 <body>
 
@@ -915,13 +950,14 @@
             <input type="text" id="new-mission-title" class="add-input" placeholder="Введите новое поручение, например: Развесить стирку..." autocomplete="off">
             <div class="add-buttons-group">
                 <button type="button" class="btn-submit-add btn-add-start" onclick="submitMission('start')" title="Добавить на первое место (сдвинуть остальные вниз)">⬆️ В начало</button>
+                <button type="button" id="btn-daily-toggle" class="btn-submit-add btn-daily-toggle" aria-pressed="false" onclick="toggleDailyMissionFlag()" title="Ежедневное поручение: добавляется в конец активного списка и автоматически возвращается в 00:00">🔁 Ежедневное</button>
                 <button type="button" class="btn-submit-add btn-add-end" onclick="submitMission('end')" title="Добавить в конец списка активных поручений">⬇️ В конец</button>
             </div>
         </form>
         <div class="cli-hint">
             <span>💡 Добавить через консоль терминала:</span>
             <span class="code-chip" onclick="copyOrRunCommand('Add mission Развесить стирку')">Add mission Развесить стирку</span>
-            <span class="code-chip" onclick="copyOrRunCommand('Add mission Купить хлеб')">Add mission Купить хлеб</span>
+            <span class="code-chip" onclick="copyOrRunCommand('Add daily mission Полить цветы')">Add daily mission Полить цветы</span>
             <span class="code-chip" onclick="copyOrRunCommand('show missions')">show missions</span>
         </div>
     </section>
@@ -1007,8 +1043,14 @@ create table if not exists public.missions (
   created_display text,
   completed_at timestamptz,
   completed_display text,
-  created_by text
+  created_by text,
+  is_daily boolean not null default false,
+  completed_local_date text
 );
+
+-- 1.1. Миграция существующей таблицы (для ежедневных поручений)
+alter table public.missions add column if not exists is_daily boolean not null default false;
+alter table public.missions add column if not exists completed_local_date text;
 
 -- 2. Выдача прав (Grants) для веб-клиента и авторизованных пользователей
 grant usage on schema public to anon, authenticated, service_role;
@@ -1063,6 +1105,28 @@ on conflict (id) do nothing;</div>
 
 <script>
     let isActivelyDragging = false;
+    let isDailyDraft = false;
+
+    function getLocalDateStamp() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    let lastRenderedLocalDate = getLocalDateStamp();
+
+    function syncDailyToggleBtn() {
+        const btn = document.getElementById('btn-daily-toggle');
+        if (!btn) return;
+        btn.classList.toggle('is-daily-active', isDailyDraft);
+        btn.setAttribute('aria-pressed', isDailyDraft ? 'true' : 'false');
+    }
+
+    function toggleDailyMissionFlag() {
+        isDailyDraft = !isDailyDraft;
+        syncDailyToggleBtn();
+        const input = document.getElementById('new-mission-title');
+        if (input) input.focus();
+    }
 
     document.addEventListener('DOMContentLoaded', () => {
         // Запись входа на страницу заданий в историю
@@ -1082,6 +1146,9 @@ on conflict (id) do nothing;</div>
             document.getElementById('current-timezone').textContent = 'UTC';
         }
 
+        if (window.MissionsStore && typeof window.MissionsStore.resetExpiredDailyMissions === 'function') {
+            window.MissionsStore.resetExpiredDailyMissions(true);
+        }
         renderMissions();
 
         window.addEventListener('missions:updated', () => {
@@ -1100,11 +1167,19 @@ on conflict (id) do nothing;</div>
             }
         }, 8000);
 
-        // Живое обновление меток "сколько времени назад выполнено"
+        // Живое обновление меток "сколько времени назад выполнено" и проверка смены локального дня (00:00)
         setInterval(() => {
             if (isActivelyDragging) return;
             refreshCompletedTimeAgoLabels();
-        }, 30000);
+            const todayStamp = getLocalDateStamp();
+            if (todayStamp !== lastRenderedLocalDate && window.MissionsStore) {
+                lastRenderedLocalDate = todayStamp;
+                if (typeof window.MissionsStore.resetExpiredDailyMissions === 'function') {
+                    window.MissionsStore.resetExpiredDailyMissions(true);
+                }
+                renderMissions();
+            }
+        }, 15000);
     });
 
     let toastTimer = null;
@@ -1453,16 +1528,25 @@ on conflict (id) do nothing;</div>
 
         const startBtn = document.querySelector('.btn-add-start');
         const endBtn = document.querySelector('.btn-add-end');
+        const dailyBtn = document.getElementById('btn-daily-toggle');
         if (startBtn) startBtn.disabled = true;
         if (endBtn) endBtn.disabled = true;
+        if (dailyBtn) dailyBtn.disabled = true;
 
         try {
-            const newMission = await window.MissionsStore.addMission(title, 'guest', placement);
+            const dailyFlag = Boolean(isDailyDraft);
+            const effectivePlacement = dailyFlag ? 'end' : placement;
+            const newMission = await window.MissionsStore.addMission(title, 'guest', effectivePlacement, dailyFlag);
             input.value = '';
+            isDailyDraft = false;
+            syncDailyToggleBtn();
             renderMissions();
-            const posLabel = placement === 'start' ? 'в начало списка (#1)' : 'в конец списка';
+            const posLabel = newMission && newMission.is_daily
+                ? 'как ежедневное (🔁 Ежедневное, в конец списка)'
+                : (effectivePlacement === 'start' ? 'в начало списка (#1)' : 'в конец списка');
             if (typeof window.recordCommandAction === 'function') {
-                window.recordCommandAction(`Add mission ${title}`, `Поручение создано (#${newMission.position}, ${posLabel}): "${title}"`);
+                const cmdName = newMission && newMission.is_daily ? `Add daily mission ${title}` : `Add mission ${title}`;
+                window.recordCommandAction(cmdName, `Поручение создано (#${newMission.position}, ${posLabel}): "${title}"`);
             }
             showToast(`Поручение "${title}" добавлено ${posLabel}!`);
         } catch (err) {
@@ -1470,6 +1554,7 @@ on conflict (id) do nothing;</div>
         } finally {
             if (startBtn) startBtn.disabled = false;
             if (endBtn) endBtn.disabled = false;
+            if (dailyBtn) dailyBtn.disabled = false;
         }
     }
 
@@ -1589,11 +1674,15 @@ on conflict (id) do nothing;</div>
             item.dataset.id = mission.id;
             item.dataset.index = index;
 
+            const isDaily = Boolean(mission && (mission.is_daily === true || mission.is_daily === 'true' || mission.daily === true));
             item.innerHTML = `
                 <div class="drag-handle" title="Зажмите и перетаскивайте">⠿</div>
                 <div class="mission-pos">#${mission.position || (index + 1)}</div>
                 <div class="mission-content">
-                    <div class="mission-title">${escapeHtml(mission.title)}</div>
+                    <div class="mission-title">
+                        ${escapeHtml(mission.title)}
+                        ${isDaily ? '<span class="badge-daily" style="margin-left: 6px;">🔁 Ежедневное</span>' : ''}
+                    </div>
                     <div class="mission-meta">
                         <span>⏱️ Добавлено: ${escapeHtml(mission.created_display || mission.created_at)}</span>
                     </div>
@@ -1923,10 +2012,12 @@ on conflict (id) do nothing;</div>
             const exactTimeStr = formatExactCompletionDisplay(m);
             const tr = document.createElement('tr');
 
+            const isDaily = Boolean(m && (m.is_daily === true || m.is_daily === 'true' || m.daily === true));
             tr.innerHTML = `
                 <td style="font-family: monospace; color: #94a3b8; font-weight: 600;">#${displayNum}</td>
                 <td style="font-weight: 600; color: var(--text-main);">
                     ${escapeHtml(m.title)}
+                    ${isDaily ? '<span class="badge-daily" style="margin-left: 6px;">🔁 Ежедневное</span>' : ''}
                 </td>
                 <td style="font-size: 12px; color: #94a3b8;">
                     ${escapeHtml(m.created_display || m.created_at || '—')}
@@ -1968,7 +2059,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
     });
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/service-worker.js?v=20261127_1', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('/service-worker.js?v=20261128_1', { updateViaCache: 'none' })
             .then((reg) => {
                 if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
             })

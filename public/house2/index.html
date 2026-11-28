@@ -8,15 +8,15 @@
     <meta http-equiv="Expires" content="0">
     <title>Cloud Terminal — Дом 2 (16×16: 4 квадрата 8×8)</title>
 
-    <link rel="stylesheet" href="/house.css?v=20261127_1">
+    <link rel="stylesheet" href="/house.css?v=20261128_1">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="/api.js?v=20261127_1"></script>
-    <script src="/localization.js?v=20261127_1"></script>
-    <script src="/registry.js?v=20261127_1"></script>
-    <script src="/helpers.js?v=20261127_1"></script>
-    <script src="/commands/houses.js?v=20261127_1"></script>
-    <script src="/commands/cancel.js?v=20261127_1"></script>
-    <script src="/commands.js?v=20261127_1"></script>
+    <script src="/api.js?v=20261128_1"></script>
+    <script src="/localization.js?v=20261128_1"></script>
+    <script src="/registry.js?v=20261128_1"></script>
+    <script src="/helpers.js?v=20261128_1"></script>
+    <script src="/commands/houses.js?v=20261128_1"></script>
+    <script src="/commands/cancel.js?v=20261128_1"></script>
+    <script src="/commands.js?v=20261128_1"></script>
 </head>
 <body>
 
@@ -254,7 +254,7 @@
                     </div>
 
                     <!-- Два окна справа -->
-                    <div class="room-item" data-id="window2_1" data-w="1" data-h="2" data-col="15" data-row="2" title="Правое окно №1 (1×2 — удерживайте 0.75с для перемещения)">
+                    <div class="room-item" data-id="window2_1" data-thing-type="window" data-w="1" data-h="2" data-col="15" data-row="2" title="Правое окно №1 (1×2 — удерживайте 0.75с для действий и перемещения)">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="96 20 320 472" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Окно 1" class="appliance-object">
                             <rect x="348" y="36" width="44" height="440" rx="10" fill="#cbd5e1" stroke="#1e293b" stroke-width="12"/>
                             <rect x="128" y="48" width="224" height="416" rx="14" fill="#e2e8f0" stroke="#1e293b" stroke-width="12"/>
@@ -265,7 +265,7 @@
                         </svg>
                     </div>
 
-                    <div class="room-item" data-id="window2_2" data-w="1" data-h="2" data-col="15" data-row="5" title="Правое окно №2 (1×2 — удерживайте 0.75с для перемещения)">
+                    <div class="room-item" data-id="window2_2" data-thing-type="window" data-w="1" data-h="2" data-col="15" data-row="5" title="Правое окно №2 (1×2 — удерживайте 0.75с для действий и перемещения)">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="96 20 320 472" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Окно 2" class="appliance-object">
                             <rect x="348" y="36" width="44" height="440" rx="10" fill="#cbd5e1" stroke="#1e293b" stroke-width="12"/>
                             <rect x="128" y="48" width="224" height="416" rx="14" fill="#e2e8f0" stroke="#1e293b" stroke-width="12"/>
@@ -273,6 +273,27 @@
                             <rect x="150" y="264" width="180" height="176" rx="8" fill="#38bdf8" opacity="0.58" stroke="#1e293b" stroke-width="8"/>
                             <line x1="172" y1="104" x2="218" y2="150" stroke="#ffffff" stroke-width="10" stroke-linecap="round" opacity="0.75"/>
                             <line x1="172" y1="296" x2="218" y2="342" stroke="#ffffff" stroke-width="10" stroke-linecap="round" opacity="0.75"/>
+                        </svg>
+                    </div>
+
+                    <!-- Батареи в зале -->
+                    <div class="room-item" data-id="radiator2_1" data-thing-type="radiator" data-w="2" data-h="1" data-col="14" data-row="0" title="Батарея 1 (2×1 — удерживайте 0.7с для действий и перемещения)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="48 120 416 272" preserveAspectRatio="none" role="img" aria-label="Батарея 1" class="appliance-object">
+                            <rect x="72" y="152" width="368" height="208" rx="22" fill="#e2e8f0" stroke="#1e293b" stroke-width="12"/>
+                            <line x1="140" y1="168" x2="140" y2="344" stroke="#64748b" stroke-width="16"/>
+                            <line x1="216" y1="168" x2="216" y2="344" stroke="#64748b" stroke-width="16"/>
+                            <line x1="292" y1="168" x2="292" y2="344" stroke="#64748b" stroke-width="16"/>
+                            <line x1="368" y1="168" x2="368" y2="344" stroke="#64748b" stroke-width="16"/>
+                        </svg>
+                    </div>
+
+                    <div class="room-item" data-id="radiator2_2" data-thing-type="radiator" data-w="2" data-h="1" data-col="8" data-row="7" title="Батарея 2 (2×1 — удерживайте 0.7с для действий и перемещения)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="48 120 416 272" preserveAspectRatio="none" role="img" aria-label="Батарея 2" class="appliance-object">
+                            <rect x="72" y="152" width="368" height="208" rx="22" fill="#e2e8f0" stroke="#1e293b" stroke-width="12"/>
+                            <line x1="140" y1="168" x2="140" y2="344" stroke="#64748b" stroke-width="16"/>
+                            <line x1="216" y1="168" x2="216" y2="344" stroke="#64748b" stroke-width="16"/>
+                            <line x1="292" y1="168" x2="292" y2="344" stroke="#64748b" stroke-width="16"/>
+                            <line x1="368" y1="168" x2="368" y2="344" stroke="#64748b" stroke-width="16"/>
                         </svg>
                     </div>
                 </div>
@@ -322,9 +343,11 @@
                     closet2_1: { col: 8, row: 0 },
                     closet2_2: { col: 10, row: 0 },
                     closet2_3: { col: 12, row: 0 },
+                    radiator2_1: { col: 14, row: 0 },
                     closet2_4: { col: 8, row: 3 },
                     hall2_table: { col: 11, row: 3 },
                     armchair_h2: { col: 10, row: 5 },
+                    radiator2_2: { col: 8, row: 7 },
                     laptop2: { col: 13, row: 2 },
                     desk2: { col: 14, row: 2 },
                     window2_1: { col: 15, row: 2 },
@@ -335,7 +358,7 @@
         ]
     };
 </script>
-<script src="/house-engine.js?v=20261127_1"></script>
+<script src="/house-engine.js?v=20261128_1"></script>
 
 </body>
 </html>

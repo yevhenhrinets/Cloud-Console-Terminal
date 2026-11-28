@@ -94,125 +94,202 @@ async function findBuildingMatch(userId, buildingQuery) {
     }
 }
 
-// 1. Добавление задачи: Add task (пошагово: building -> task -> time; совместимость со строкой <Постройка> <Задача> <Время>)
+// 1. Добавление задачи: Add task (пошагово: with name -> in building -> time; поддержка 1 строки и `;`)
 async function handleAddTask(parameters, options = {}) {
     const currentUser = await fetchCurrentUser();
     if (!currentUser) return { response: t('not_authorized'), style: 'output-error' };
 
-    const rawArgs = parameters.args || [];
-    const leadStop = ['add', 'create', 'task', 'tasks', 'задача', 'задачи', 'завдання', 'добавить', 'создать', 'додати'];
-    const cleanLeadArgs = stripLeadingWords(rawArgs, leadStop);
+    const rawArgsStr = (parameters && parameters.raw_args ? String(parameters.raw_args) : '').trim();
+    const matchedCmd = String((parameters && parameters.matchedCmd) || 'add task').trim().toLowerCase();
+    const baseCmd = 'add task';
 
     if (!(options && options.fromTwoStepBar)) {
-        if (cleanLeadArgs.length > 0) {
-            return rejectInlineParamsError('add task', 'Таблетки');
+        if (rawArgsStr) {
+            const explicitMatch = rawArgsStr.match(/^(?:with\s+name\s+)?(.+?)\s+(?:in\s+building|in\s+the\s+building|в\s+постройке|в\s+постройку)\s+(.+?)\s+(?:(?:time|for|на|duration)\s+)?(\S+)\s*$/i);
+            if (explicitMatch) {
+                const taskName = explicitMatch[1].replace(/^["']|["']$/g, '').trim();
+                const buildingQuery = explicitMatch[2].replace(/^["']|["']$/g, '').trim();
+                const durationStr = explicitMatch[3].trim();
+                if (taskName && buildingQuery && isValidTaskDuration(durationStr)) {
+                    return await modifyTaskInBuilding(currentUser.id, buildingQuery, taskName, durationStr, 'add');
+                }
+            }
+            const tokens = tokenizeTaskPayload(rawArgsStr.replace(/^with\s+name\s+/i, ''));
+            if (tokens.length >= 3 && isExplicitDurationWithUnit(tokens[tokens.length - 1])) {
+                const buildingQuery = tokens[0];
+                const durationStr = tokens[tokens.length - 1];
+                const taskName = tokens.slice(1, tokens.length - 1).join(' ').trim();
+                if (buildingQuery && taskName && durationStr) {
+                    const lookup = await findBuildingMatch(currentUser.id, buildingQuery);
+                    if (lookup.ok) {
+                        return await modifyTaskInBuilding(currentUser.id, lookup.buildingName || buildingQuery, taskName, durationStr, 'add');
+                    }
+                }
+            }
+            return rejectInlineParamsError('add task', 'Отнести на кухню in building Таблетки 45м', '💡 Либо пошагово: `add task` ➔ название ➔ постройка ➔ время.');
         }
         return {
-            response: '📋 Режим добавления задачи (Шаг 1/3 — Постройка).\nВведите название постройки (например: `Таблетки` или `Печь`) — либо для совместимости `<Постройка> <Задача> <Время>` — и нажмите Enter (или ✕ для отмены).',
+            response: '📋 Режим добавления задачи (Шаг 1/3 — Задача).\nВведите название задачи (например: `Отнести на кухню`) — парсер сам подставит `with name` и далее `in building` — и нажмите Enter (или ✕ для отмены).',
             style: 'output-info',
-            commandSteps: ['add task'],
-            nextStepLabel: 'building',
+            commandSteps: [baseCmd],
+            nextStepLabel: 'with name',
             inputValue: '',
-            inputPlaceholder: 'building: название постройки (напр: Таблетки или Печь)...'
+            inputPlaceholder: 'with name: название задачи (напр: Отнести на кухню)...'
         };
     }
 
     const steps = (Array.isArray(options.pendingSteps) && options.pendingSteps.length > 0)
         ? options.pendingSteps
-        : ['add task'];
-    const baseCmd = steps[0] || 'add task';
-    const payload = String(options.stepPayload !== undefined ? options.stepPayload : (parameters.raw_args || '')).trim();
+        : [matchedCmd || baseCmd];
+    const activeBase = steps[0] || baseCmd;
+    const payload = String(options.stepPayload !== undefined ? options.stepPayload : rawArgsStr).trim();
+    const stripTaskKw = (str) => String(str || '')
+        .replace(/^(?:with\s+name|task\s+name|name|название)\s*:?\s+/i, '')
+        .replace(/^["']|["']$/g, '')
+        .trim();
+    const stripBuildingKw = (str) => String(str || '')
+        .replace(/^(?:in\s+building|in\s+the\s+building|building\s+name|building|в\s+постройке|постройка)\s*:?\s+/i, '')
+        .replace(/^["']|["']$/g, '')
+        .trim();
+    const stripTimeKw = (str) => String(str || '')
+        .replace(/^(?:time|duration|время)\s*:?\s+/i, '')
+        .trim();
 
-    // Шаг 2: ввод постройки (или обратная совместимость "<Постройка> <Задача> <Время>")
+    // Шаг 1: ввод названия задачи (или обратная совместимость "<Постройка> <Задача> <Время>")
     if (steps.length === 1) {
-        if (!payload) {
+        const cleanTaskPayload = stripTaskKw(payload);
+        if (!cleanTaskPayload) {
             return {
-                response: '⚠️ Введите название постройки (например: `Таблетки` или `Печь`).',
+                response: '⚠️ Введите название задачи (например: `Отнести на кухню`).',
                 style: 'output-error',
-                commandSteps: [baseCmd],
-                nextStepLabel: 'building',
+                commandSteps: [activeBase],
+                nextStepLabel: 'with name',
                 inputValue: '',
-                inputPlaceholder: 'building: название постройки (напр: Таблетки или Печь)...'
+                inputPlaceholder: 'with name: название задачи (напр: Отнести на кухню)...'
             };
         }
 
-        // Обратная совместимость: если ввели в 1 строку "<Постройка> <Задача> <Время>" (минимум 3 токена и последний — время с единицей измерения)
-        const tokens = tokenizeTaskPayload(payload);
+        const tokens = tokenizeTaskPayload(cleanTaskPayload);
         if (tokens.length >= 3 && isExplicitDurationWithUnit(tokens[tokens.length - 1])) {
-            const buildingQuery = tokens[0];
-            const durationStr = tokens[tokens.length - 1];
-            const taskName = tokens.slice(1, tokens.length - 1).join(' ').trim();
-
-            if (!buildingQuery || !taskName || !durationStr) {
-                return { response: '❌ Неверный формат. Пример: `Печь Макароны 10м`', style: 'output-error' };
+            const buildingCandidate = tokens[0];
+            const lookup = await findBuildingMatch(currentUser.id, buildingCandidate);
+            if (lookup.ok) {
+                const durationStr = tokens[tokens.length - 1];
+                const taskName = tokens.slice(1, tokens.length - 1).join(' ').trim();
+                const res = await modifyTaskInBuilding(currentUser.id, lookup.buildingName || buildingCandidate, taskName, durationStr, 'add');
+                res.stepEchoText = `[${activeBase}] ${payload}`;
+                return res;
             }
-
-            const res = await modifyTaskInBuilding(currentUser.id, buildingQuery, taskName, durationStr, 'add');
-            res.stepEchoText = `last command:~$ ${payload}`;
-            return res;
         }
 
-        const lookup = await findBuildingMatch(currentUser.id, payload);
+        return {
+            response: `📝 Задача: **${cleanTaskPayload}** (Шаг 2/3 — Постройка, парсер добавил \`in building\`).\nВведите название постройки (например: \`Таблетки\` или \`Печь\`) и нажмите Enter (или ✕ для отмены).`,
+            style: 'output-info',
+            isHtml: true,
+            commandSteps: [activeBase, cleanTaskPayload, 'in building'],
+            nextStepLabel: 'in building',
+            inputValue: '',
+            inputPlaceholder: 'in building: название постройки (напр: Таблетки или Печь)...'
+        };
+    }
+
+    // Legacy / ручной ввод ключевого слова `in building`
+    if (steps.length === 2) {
+        const lower = payload.toLowerCase();
+        if (['in building', 'in the building', 'building', 'в постройке'].includes(lower)) {
+            return {
+                response: '🏭 Введите название постройки (например: `Таблетки` или `Печь`).',
+                style: 'output-info',
+                commandSteps: [activeBase, steps[1], 'in building'],
+                nextStepLabel: 'in building',
+                inputValue: '',
+                inputPlaceholder: 'in building: название постройки (напр: Таблетки или Печь)...'
+            };
+        }
+        const buildingInput = stripBuildingKw(payload);
+        const lookup = await findBuildingMatch(currentUser.id, buildingInput);
         if (!lookup.ok) {
             return {
                 response: lookup.error,
                 style: 'output-error',
-                commandSteps: [baseCmd],
-                nextStepLabel: 'building',
+                commandSteps: [activeBase, steps[1], 'in building'],
+                nextStepLabel: 'in building',
                 inputValue: '',
-                inputPlaceholder: 'building: название постройки (напр: Таблетки или Печь)...'
+                inputPlaceholder: 'in building: название постройки (напр: Таблетки или Печь)...'
             };
         }
-
-        const matchedBuildingName = lookup.buildingName || payload;
+        const matchedBuildingName = lookup.buildingName || buildingInput;
         return {
-            response: `🏭 Постройка: **${matchedBuildingName}** (Шаг 2/3 — Задача).\nВведите название задачи (например: \`Отнести на кухню\`) и нажмите Enter (или ✕ для отмены).`,
+            response: `🏭 Постройка: **${matchedBuildingName}** (Шаг 3/3 — Время).\nВведите длительность (например: \`45м\`, \`10m\`, \`1ч\`, \`30с\`) и нажмите Enter (или ✕ для отмены).`,
             style: 'output-info',
             isHtml: true,
-            commandSteps: [baseCmd, matchedBuildingName],
-            nextStepLabel: 'task',
-            inputValue: '',
-            inputPlaceholder: 'task: название задачи (напр: Отнести на кухню)...'
-        };
-    }
-
-    // Шаг 3: ввод названия задачи (без вырезания предлогов "в", "на" и т.д.)
-    if (steps.length === 2) {
-        const buildingQuery = steps[1];
-        const taskName = payload;
-
-        if (!taskName) {
-            return {
-                response: '⚠️ Введите название задачи (например: `Отнести на кухню`).',
-                style: 'output-error',
-                commandSteps: [baseCmd, buildingQuery],
-                nextStepLabel: 'task',
-                inputValue: '',
-                inputPlaceholder: 'task: название задачи (напр: Отнести на кухню)...'
-            };
-        }
-
-        return {
-            response: `📝 Задача: **${taskName}** (Шаг 3/3 — Время).\nВведите длительность (например: \`45м\`, \`10m\`, \`1ч\`, \`30с\`) и нажмите Enter (или ✕ для отмены).`,
-            style: 'output-info',
-            isHtml: true,
-            commandSteps: [baseCmd, buildingQuery, taskName],
+            commandSteps: [activeBase, steps[1], 'in building', matchedBuildingName],
             nextStepLabel: 'time',
             inputValue: '',
             inputPlaceholder: 'time: длительность (напр: 45м, 10m, 1ч, 30с)...'
         };
     }
 
-    // Шаг 4: ввод времени и сохранение задачи
-    const buildingQuery = steps[1];
-    const taskName = steps[2];
-    const durationStr = payload;
+    // Шаг 2 -> ввод постройки
+    if (steps.length === 3) {
+        const taskName = steps[1];
+        const buildingInput = stripBuildingKw(payload);
+        if (!buildingInput) {
+            return {
+                response: '⚠️ Введите название постройки (например: `Таблетки` или `Печь`).',
+                style: 'output-error',
+                commandSteps: [activeBase, taskName, 'in building'],
+                nextStepLabel: 'in building',
+                inputValue: '',
+                inputPlaceholder: 'in building: название постройки (напр: Таблетки или Печь)...'
+            };
+        }
+
+        const lookup = await findBuildingMatch(currentUser.id, buildingInput);
+        if (!lookup.ok) {
+            return {
+                response: lookup.error,
+                style: 'output-error',
+                commandSteps: [activeBase, taskName, 'in building'],
+                nextStepLabel: 'in building',
+                inputValue: '',
+                inputPlaceholder: 'in building: название постройки (напр: Таблетки или Печь)...'
+            };
+        }
+
+        const matchedBuildingName = lookup.buildingName || buildingInput;
+        return {
+            response: `🏭 Постройка: **${matchedBuildingName}** (Шаг 3/3 — Время).\nВведите длительность (например: \`45м\`, \`10m\`, \`1ч\`, \`30с\`) и нажмите Enter (или ✕ для отмены).`,
+            style: 'output-info',
+            isHtml: true,
+            commandSteps: [activeBase, taskName, 'in building', matchedBuildingName],
+            nextStepLabel: 'time',
+            inputValue: '',
+            inputPlaceholder: 'time: длительность (напр: 45м, 10m, 1ч, 30с)...'
+        };
+    }
+
+    // Финал: ввод времени и сохранение задачи (steps.length >= 4)
+    const taskName = steps[1];
+    const buildingQuery = steps[3];
+    const durationStr = stripTimeKw(payload);
+
+    if (steps.length === 4 && ['time', 'время', 'for'].includes(durationStr.toLowerCase())) {
+        return {
+            response: '⏱️ Введите длительность (например: `45м`, `10m`, `1ч`, `30с`).',
+            style: 'output-info',
+            commandSteps: [...steps, 'time'],
+            nextStepLabel: 'time',
+            inputValue: '',
+            inputPlaceholder: 'time: длительность (напр: 45м, 10m, 1ч, 30с)...'
+        };
+    }
 
     if (!durationStr || !isValidTaskDuration(durationStr)) {
         return {
             response: `❌ Неверный формат времени${durationStr ? ` "${durationStr}"` : ''}. Введите длительность (например: \`45м\`, \`10m\`, \`1ч\`, \`30с\`).`,
             style: 'output-error',
-            commandSteps: [baseCmd, buildingQuery, taskName],
+            commandSteps: [activeBase, taskName, 'in building', buildingQuery],
             nextStepLabel: 'time',
             inputValue: '',
             inputPlaceholder: 'time: длительность (напр: 45м, 10m, 1ч, 30с)...'
@@ -222,35 +299,137 @@ async function handleAddTask(parameters, options = {}) {
     return await modifyTaskInBuilding(currentUser.id, buildingQuery, taskName, durationStr, 'add');
 }
 
-// 2. Удаление задачи: Del task (строго в 2 этапа, с сохранением предлогов внутри названия задачи)
+// 2. Удаление задачи: Del task / Delete task (пошагово: with name -> in building; поддержка 1 строки и `;`)
 async function handleDeleteTask(parameters, options = {}) {
     const currentUser = await fetchCurrentUser();
     if (!currentUser) return { response: t('not_authorized'), style: 'output-error' };
 
-    const rawArgs = parameters.args || [];
-    const delLeadStop = ['del', 'delete', 'remove', 'task', 'tasks', 'задача', 'задачи', 'завдання', 'удалить', 'удали', 'видалити', 'rm', 'из', 'в', 'з'];
-    const cleanWords = stripLeadingWords(rawArgs, delLeadStop);
+    const rawArgsStr = (parameters && parameters.raw_args ? String(parameters.raw_args) : '').trim();
+    const matchedCmd = String((parameters && parameters.matchedCmd) || 'delete task').trim().toLowerCase();
+    const baseCmd = matchedCmd || 'delete task';
+
+    const stripTaskKw = (str) => String(str || '')
+        .replace(/^(?:with\s+name|task\s+name|name|название)\s*:?\s+/i, '')
+        .replace(/^["']|["']$/g, '')
+        .trim();
+    const stripBuildingKw = (str) => String(str || '')
+        .replace(/^(?:in\s+building|in\s+the\s+building|of\s+building|building\s+name|building|в\s+постройке|из\s+постройки|постройка)\s*:?\s+/i, '')
+        .replace(/^["']|["']$/g, '')
+        .trim();
 
     if (!(options && options.fromTwoStepBar)) {
-        if (cleanWords.length > 0) {
-            return rejectInlineParamsError('del task', 'Печь Жареные яйца');
+        if (rawArgsStr) {
+            const explicitDel = rawArgsStr.match(/^(?:with\s+name\s+)?(.+?)\s+(?:in\s+building|in\s+the\s+building|of\s+building|from\s+building|в\s+постройке|из\s+постройки)\s+(.+)$/i);
+            if (explicitDel) {
+                const tName = stripTaskKw(explicitDel[1]);
+                const bQuery = stripBuildingKw(explicitDel[2]);
+                if (tName && bQuery) {
+                    return await modifyTaskInBuilding(currentUser.id, bQuery, tName, null, 'del');
+                }
+            }
+            return rejectInlineParamsError(
+                baseCmd,
+                'Отнести на кухню in building Таблетки',
+                '💡 Либо пошагово: `delete task` ➔ название задачи ➔ постройка (или через `;`).'
+            );
         }
         return {
-            response: '🗑️ Режим удаления задачи активирован. Введите `<Постройка> <Задача>` (например: `Печь Жареные яйца`) и нажмите Enter (или ✕ для отмены).',
+            response: '🗑️ Режим удаления задачи (Шаг 1/2 — Название задачи).\nВведите название задачи (например: `Отнести на кухню`) — парсер сам подставит `with name` и `in building` — и нажмите Enter (или ✕ для отмены).',
             style: 'output-info',
-            commandPrefix: 'del task',
+            commandSteps: [baseCmd],
+            nextStepLabel: 'with name',
             inputValue: '',
-            inputPlaceholder: 'Постройка Задача (напр: Печь Жареные яйца)...'
+            inputPlaceholder: 'with name: название задачи (напр: Отнести на кухню)...'
         };
     }
 
-    const buildingQuery = cleanWords[0];
-    const taskName = cleanWords.slice(1).join(' ');
+    const steps = (Array.isArray(options.pendingSteps) && options.pendingSteps.length > 0)
+        ? options.pendingSteps
+        : [baseCmd];
+    const activeBase = steps[0] || baseCmd;
+    const payload = String(options.stepPayload !== undefined ? options.stepPayload : rawArgsStr).trim();
 
-    if (!buildingQuery || !taskName) {
+    if (steps.length === 1) {
+        const inlineExplicit = payload.match(/^(?:with\s+name\s+)?(.+?)\s+(?:in\s+building|in\s+the\s+building|of\s+building|from\s+building|в\s+постройке|из\s+постройки)\s+(.+)$/i);
+        if (inlineExplicit) {
+            const tName = stripTaskKw(inlineExplicit[1]);
+            const bQuery = stripBuildingKw(inlineExplicit[2]);
+            if (tName && bQuery) {
+                return await modifyTaskInBuilding(currentUser.id, bQuery, tName, null, 'del');
+            }
+        }
+
+        const taskName = stripTaskKw(payload);
+        if (!taskName) {
+            return {
+                response: '⚠️ Введите название задачи (например: `Отнести на кухню`).',
+                style: 'output-error',
+                commandSteps: [activeBase],
+                nextStepLabel: 'with name',
+                inputValue: '',
+                inputPlaceholder: 'with name: название задачи (напр: Отнести на кухню)...'
+            };
+        }
+
+        // Обратная совместимость: если ввели в одну строку "<Постройка> <Задача>" и первое слово совпадает с постройкой
+        const tokens = tokenizeTaskPayload(taskName);
+        if (tokens.length >= 2) {
+            const lookup = await findBuildingMatch(currentUser.id, tokens[0]);
+            if (lookup.ok) {
+                const candidateTask = tokens.slice(1).join(' ').trim();
+                if (candidateTask) {
+                    return await modifyTaskInBuilding(currentUser.id, lookup.buildingName || tokens[0], candidateTask, null, 'del');
+                }
+            }
+        }
+
         return {
-            response: '❌ Укажите постройку и задачу для удаления (например: `Печь Жареные яйца`).',
-            style: 'output-error'
+            response: `🗑️ Задача: **${taskName}** ➔ парсер добавил \`in building\`.\n🏭 Шаг 2/2: введите название постройки (например: \`Таблетки\` или \`Печь\`) и нажмите Enter.`,
+            style: 'output-info',
+            isHtml: true,
+            commandSteps: [activeBase, taskName, 'in building'],
+            nextStepLabel: 'in building',
+            inputValue: '',
+            inputPlaceholder: 'in building: название постройки (напр: Таблетки или Печь)...'
+        };
+    }
+
+    if (steps.length === 2) {
+        const lower = payload.toLowerCase();
+        if (['in building', 'in the building', 'of building', 'building', 'в постройке'].includes(lower)) {
+            return {
+                response: '🏭 Введите название постройки (например: `Таблетки` или `Печь`).',
+                style: 'output-info',
+                commandSteps: [activeBase, steps[1], 'in building'],
+                nextStepLabel: 'in building',
+                inputValue: '',
+                inputPlaceholder: 'in building: название постройки (напр: Таблетки или Печь)...'
+            };
+        }
+        const buildingQuery = stripBuildingKw(payload);
+        if (!buildingQuery) {
+            return {
+                response: '⚠️ Введите название постройки (например: `Таблетки` или `Печь`).',
+                style: 'output-error',
+                commandSteps: [activeBase, steps[1], 'in building'],
+                nextStepLabel: 'in building',
+                inputValue: '',
+                inputPlaceholder: 'in building: название постройки...'
+            };
+        }
+        return await modifyTaskInBuilding(currentUser.id, buildingQuery, steps[1], null, 'del');
+    }
+
+    const taskName = steps[1];
+    const buildingQuery = stripBuildingKw(payload);
+    if (!taskName || !buildingQuery) {
+        return {
+            response: '❌ Укажите название задачи и постройку (например: `Отнести на кухню` ➔ `Таблетки`).',
+            style: 'output-error',
+            commandSteps: [activeBase, taskName || '', 'in building'].filter(Boolean),
+            nextStepLabel: 'in building',
+            inputValue: '',
+            inputPlaceholder: 'in building: название постройки...'
         };
     }
 
@@ -468,8 +647,8 @@ async function modifyTaskInBuilding(userId, buildingQuery, taskName, durationStr
 
 CommandRegistry.register({
     names: ['add task', 'create task', 'task add', 'tasks add', 'добавить задачу', 'создать задачу', 'додати завдання', 'створити завдання'],
-    description: 'Закрепить задачу за постройкой (пошагово: building ➔ task ➔ time)',
-    usage: 'add task -> <Постройка> -> <Задача> -> <Время>',
+    description: 'Закрепить задачу за постройкой (пошагово: with name ➔ in building ➔ time)',
+    usage: 'add task -> with name <Задача> -> in building <Постройка> -> <Время>',
     category: '🏭 Постройки',
     handler: handleAddTask
 });
@@ -503,8 +682,8 @@ CommandRegistry.register({
 
 CommandRegistry.register({
     names: ['del task', 'delete task', 'remove task', 'task del', 'tasks del', 'task delete', 'удалить задачу', 'видалити завдання'],
-    description: 'Удалить задачу из постройки (строго в 2 этапа)',
-    usage: 'del task -> <Постройка> <Задача>',
+    description: 'Удалить задачу из постройки (пошагово: with name ➔ in building)',
+    usage: 'delete task -> with name <Задача> -> in building <Постройка>',
     category: '🏭 Постройки',
     handler: handleDeleteTask
 });

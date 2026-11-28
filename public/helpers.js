@@ -242,7 +242,8 @@ function buildDefaultUserHousesState(user) {
         return {
             version: 2,
             updatedAt: nowIso,
-            ts: Date.now(),
+            ts: 0,
+            _isDefaultUntouched: true,
             houses: HOUSE_DEFINITIONS.map(def => ({
                 id: def.id,
                 number: def.number,
@@ -260,7 +261,8 @@ function buildDefaultUserHousesState(user) {
     return {
         version: 2,
         updatedAt: nowIso,
-        ts: Date.now(),
+        ts: 0,
+        _isDefaultUntouched: true,
         houses: [
             {
                 id: 'house1',
@@ -1441,10 +1443,28 @@ function isMissingTableError(err) {
     );
 }
 
+const HOUSE_SYNC_DIAGNOSTICS = {
+    lastAuthError: null,
+    lastLayoutSyncError: null,
+    lastHousesSyncError: null,
+    lastSyncAt: null,
+    sessionUserId: null
+};
+
 async function resolveAuthenticatedDbUser() {
+    HOUSE_SYNC_DIAGNOSTICS.lastAuthError = null;
     if (window.supabaseClient && window.supabaseClient.auth) {
         try {
-            const { data } = await window.supabaseClient.auth.getSession();
+            let { data, error } = await window.supabaseClient.auth.getSession();
+            if ((!data || !data.session || !data.session.user) && typeof window.supabaseClient.auth.refreshSession === 'function') {
+                try {
+                    const refreshed = await window.supabaseClient.auth.refreshSession();
+                    if (refreshed && refreshed.data && refreshed.data.session) {
+                        data = refreshed.data;
+                        error = refreshed.error || null;
+                    }
+                } catch (e) {}
+            }
             if (data && data.session && data.session.user && data.session.user.id) {
                 if (data.session.access_token) {
                     cachedSupabaseAccessToken = data.session.access_token;
@@ -1455,6 +1475,7 @@ async function resolveAuthenticatedDbUser() {
                 const fallbackRole = ROOT_OWNER_EMAILS.includes(emailLower) ? 'root' : 'user';
                 const cachedRole = (cached && cached.id === authUser.id && cached.role) ? cached.role : null;
                 const currentRole = (currentUserCache && currentUserCache.id === authUser.id && currentUserCache.role) ? currentUserCache.role : null;
+                HOUSE_SYNC_DIAGNOSTICS.sessionUserId = authUser.id;
                 return {
                     id: authUser.id,
                     email: authUser.email || '',
@@ -1462,12 +1483,18 @@ async function resolveAuthenticatedDbUser() {
                     isGuest: false
                 };
             }
-        } catch (e) {}
+            if (error) {
+                HOUSE_SYNC_DIAGNOSTICS.lastAuthError = error.message || String(error);
+            } else {
+                HOUSE_SYNC_DIAGNOSTICS.lastAuthError = 'Нет активного JWT-токена Supabase (выполните повторный вход через login).';
+            }
+        } catch (e) {
+            HOUSE_SYNC_DIAGNOSTICS.lastAuthError = e && e.message ? e.message : String(e);
+        }
+    } else {
+        HOUSE_SYNC_DIAGNOSTICS.lastAuthError = 'Supabase клиент не инициализирован.';
     }
-    const user = await fetchCurrentUser(true);
-    if (user && !user.isGuest && user.id && user.id !== 'guest') {
-        return user;
-    }
+    HOUSE_SYNC_DIAGNOSTICS.sessionUserId = null;
     return null;
 }
 
@@ -1844,6 +1871,7 @@ async function fetchAllHouseLayoutsFromDb(roomIds = []) {
             }
         }
     } catch (e) {
+        HOUSE_SYNC_DIAGNOSTICS.lastLayoutSyncError = e && e.message ? e.message : String(e);
         console.warn('fetchAllHouseLayoutsFromDb error:', e);
     }
     return resultMap;
@@ -1887,6 +1915,8 @@ window.HouseLayoutSync = {
     syncUserHouseRegistryLocal,
     migrateLegacyPendingHouseLayoutsForRoot,
     isHouseLayoutsTableMissing,
+    resolveAuthenticatedDbUser,
+    getDiagnostics: () => ({ ...HOUSE_SYNC_DIAGNOSTICS }),
     getSetupSql: getHousesDatabaseSetupSql
 };
 
@@ -1946,7 +1976,16 @@ const THING_CATALOG_PRESETS = {
     вікно: { type: 'window', label: 'Окно', w: 1, h: 2 },
     conditioner: { type: 'conditioner', label: 'Кондиционер', w: 2, h: 1 },
     ac: { type: 'conditioner', label: 'Кондиционер', w: 2, h: 1 },
-    кондиционер: { type: 'conditioner', label: 'Кондиционер', w: 2, h: 1 }
+    кондиционер: { type: 'conditioner', label: 'Кондиционер', w: 2, h: 1 },
+    dresser: { type: 'dresser', label: 'Комод', w: 2, h: 1 },
+    chest: { type: 'dresser', label: 'Комод', w: 2, h: 1 },
+    комод: { type: 'dresser', label: 'Комод', w: 2, h: 1 },
+    тумба: { type: 'dresser', label: 'Комод', w: 2, h: 1 },
+    sink: { type: 'sink', label: 'Умывальник', w: 1, h: 1 },
+    washbasin: { type: 'sink', label: 'Умывальник', w: 1, h: 1 },
+    умывальник: { type: 'sink', label: 'Умывальник', w: 1, h: 1 },
+    раковина: { type: 'sink', label: 'Умывальник', w: 1, h: 1 },
+    рукомойник: { type: 'sink', label: 'Умывальник', w: 1, h: 1 }
 };
 
 const THING_COLOR_ALIASES = {
@@ -1997,10 +2036,10 @@ function parseThingShapeInput(rawShape) {
     let h = null;
 
     for (const tok of tokens) {
-        const sizeMatch = tok.match(/^([1-8])\s*[*xх×]\s*([1-8])$/i);
+        const sizeMatch = tok.match(/^([1-9]|1[0-6])\s*[*xх×]\s*([1-9]|1[0-6])$/i);
         if (sizeMatch) {
-            w = Math.max(1, Math.min(8, parseInt(sizeMatch[1], 10)));
-            h = Math.max(1, Math.min(8, parseInt(sizeMatch[2], 10)));
+            w = Math.max(1, Math.min(16, parseInt(sizeMatch[1], 10)));
+            h = Math.max(1, Math.min(16, parseInt(sizeMatch[2], 10)));
             continue;
         }
         if (THING_SHAPE_ALIASES[tok]) {
@@ -2019,10 +2058,10 @@ function parseThingShapeInput(rawShape) {
     }
 
     if (!shape && w === null && h === null) {
-        const fullMatch = clean.match(/^([1-8])\s*[*xх×]\s*([1-8])$/i);
+        const fullMatch = clean.match(/^([1-9]|1[0-6])\s*[*xх×]\s*([1-9]|1[0-6])$/i);
         if (fullMatch) {
-            w = parseInt(fullMatch[1], 10);
-            h = parseInt(fullMatch[2], 10);
+            w = Math.max(1, Math.min(16, parseInt(fullMatch[1], 10)));
+            h = Math.max(1, Math.min(16, parseInt(fullMatch[2], 10)));
         } else {
             return null;
         }
@@ -2046,6 +2085,8 @@ function inferBuiltinThingType(itemId) {
     if (id.includes('sofa')) return 'sofa';
     if (id.includes('bed')) return 'bed';
     if (id.includes('closet')) return 'closet';
+    if (id.includes('dresser')) return 'dresser';
+    if (id.includes('sink')) return 'sink';
     if (id.includes('tv')) return 'tv';
     if (id.includes('laptop')) return 'laptop';
     if (id.includes('router')) return 'router';
@@ -2113,7 +2154,157 @@ function getThingPreset(rawThingName) {
     };
 }
 
+function hlDoRoomRectsOverlap(a, b) {
+    return Number(a.col) < Number(b.col) + Number(b.w) &&
+           Number(a.col) + Number(a.w) > Number(b.col) &&
+           Number(a.row) < Number(b.row) + Number(b.h) &&
+           Number(a.row) + Number(a.h) > Number(b.row);
+}
+
+function hlNormalizeRoomRect(r, idx = 0, colsPerSide = 2) {
+    if (!r) return null;
+    const slotIndex = Number.isInteger(r.slotIndex) ? r.slotIndex : idx;
+    const defaultW = (Number(r.w) >= 2 && Number(r.w) <= 24) ? Number(r.w) : 8;
+    const defaultH = (Number(r.h) >= 2 && Number(r.h) <= 24) ? Number(r.h) : 8;
+    const col = Number.isInteger(r.col) ? r.col : (slotIndex % colsPerSide) * 8;
+    const row = Number.isInteger(r.row) ? r.row : Math.floor(slotIndex / colsPerSide) * 8;
+    return {
+        id: r.id || `room_${idx + 1}`,
+        name: r.name || `Комната ${idx + 1}`,
+        slotIndex,
+        col,
+        row,
+        w: defaultW,
+        h: defaultH,
+        ...(r.tagIcon ? { tagIcon: r.tagIcon } : {})
+    };
+}
+
+function hlGetFlexibleRoomsForHouse(houseRecord, blueprint = null) {
+    const bp = blueprint || (houseRecord && houseRecord.builtin ? BUILTIN_HOUSE_BLUEPRINTS[houseRecord.id] : null);
+    if (houseRecord && Array.isArray(houseRecord.flexibleRooms) && houseRecord.flexibleRooms.length > 0) {
+        return houseRecord.flexibleRooms.map((r, i) => hlNormalizeRoomRect(r, i, 2));
+    }
+    if (bp && Array.isArray(bp.flexibleRooms) && bp.flexibleRooms.length > 0) {
+        const extra = (houseRecord && Array.isArray(houseRecord.rooms)) ? houseRecord.rooms : [];
+        const base = bp.flexibleRooms.map((r, i) => hlNormalizeRoomRect(r, i, 2));
+        extra.forEach((r, i) => {
+            if (!base.some(b => b.id === r.id || String(b.name).toLowerCase() === String(r.name || '').toLowerCase())) {
+                base.push(hlNormalizeRoomRect(r, base.length + i, 2));
+            }
+        });
+        return base;
+    }
+    if (houseRecord && !houseRecord.builtin && Array.isArray(houseRecord.rooms) && houseRecord.rooms.length > 0) {
+        const colsPerSide = Math.max(2, Math.ceil(Math.sqrt(houseRecord.rooms.length)));
+        return houseRecord.rooms.map((r, i) => hlNormalizeRoomRect(r, i, colsPerSide));
+    }
+    return null;
+}
+
+function hlFindFreeRoomRect(existingRooms, w, h, preferredCol = null, preferredRow = null) {
+    const rooms = Array.isArray(existingRooms) ? existingRooms : [];
+    const rw = Math.max(2, Math.min(20, Number(w) || 6));
+    const rh = Math.max(2, Math.min(20, Number(h) || 6));
+
+    if (Number.isInteger(preferredCol) && Number.isInteger(preferredRow)) {
+        if (preferredCol < 0 || preferredRow < 0) {
+            return { ok: false, error: '❌ Координаты комнаты не могут быть отрицательными.' };
+        }
+        const cand = { col: preferredCol, row: preferredRow, w: rw, h: rh };
+        const conflict = rooms.find(other => hlDoRoomRectsOverlap(cand, other));
+        if (conflict) {
+            return {
+                ok: false,
+                conflict,
+                error: `❌ Комната (${preferredCol},${preferredRow} размер ${rw}×${rh}) наезжает на "${conflict.name}" (${conflict.col},${conflict.row} ${conflict.w}×${conflict.h}).`
+            };
+        }
+        return { ok: true, rect: cand };
+    }
+
+    if (rooms.length === 0) {
+        return { ok: true, rect: { col: 0, row: 0, w: rw, h: rh } };
+    }
+
+    const maxX = Math.max(16, ...rooms.map(r => r.col + r.w)) + rw + 2;
+    const maxY = Math.max(16, ...rooms.map(r => r.row + r.h)) + rh + 2;
+
+    const countAdjacentCells = (cand) => {
+        let touch = 0;
+        rooms.forEach(r => {
+            if (cand.col + cand.w === r.col || r.col + r.w === cand.col) {
+                touch += Math.max(0, Math.min(cand.row + cand.h, r.row + r.h) - Math.max(cand.row, r.row));
+            }
+            if (cand.row + cand.h === r.row || r.row + r.h === cand.row) {
+                touch += Math.max(0, Math.min(cand.col + cand.w, r.col + r.w) - Math.max(cand.col, r.col));
+            }
+        });
+        return touch;
+    };
+
+    let best = null;
+    let bestScore = Infinity;
+    for (let r = 0; r <= maxY - rh; r++) {
+        for (let c = 0; c <= maxX - rw; c++) {
+            const cand = { col: c, row: r, w: rw, h: rh };
+            if (rooms.some(other => hlDoRoomRectsOverlap(cand, other))) continue;
+            const touch = countAdjacentCells(cand);
+            const hasDoorTouch = touch >= 2 ? 0 : 100;
+            const boundingW = Math.max(c + rw, ...rooms.map(x => x.col + x.w));
+            const boundingH = Math.max(r + rh, ...rooms.map(x => x.row + x.h));
+            const score = hasDoorTouch + (boundingW * boundingH) * 0.1 + r * 0.5 + c * 0.3;
+            if (score < bestScore) {
+                bestScore = score;
+                best = cand;
+            }
+        }
+    }
+    return best ? { ok: true, rect: best } : { ok: false, error: '❌ Не удалось найти свободное место для комнаты.' };
+}
+
+function hlGetTouchingRoomDoors(rooms) {
+    const list = Array.isArray(rooms) ? rooms : [];
+    const doors = [];
+    for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+            const a = list[i];
+            const b = list[j];
+            if (a.col + a.w === b.col || b.col + b.w === a.col) {
+                const edgeCol = (a.col + a.w === b.col) ? b.col : a.col;
+                const minR = Math.max(a.row, b.row);
+                const maxR = Math.min(a.row + a.h, b.row + b.h);
+                if (maxR - minR >= HOUSE_DOOR_WIDTH_TILES) {
+                    const startRow = minR + Math.floor(((maxR - minR) - HOUSE_DOOR_WIDTH_TILES) / 2);
+                    doors.push({ orientation: 'v', col: edgeCol, row: startRow, size: HOUSE_DOOR_WIDTH_TILES });
+                }
+            } else if (a.row + a.h === b.row || b.row + b.h === a.row) {
+                const edgeRow = (a.row + a.h === b.row) ? b.row : a.row;
+                const minC = Math.max(a.col, b.col);
+                const maxC = Math.min(a.col + a.w, b.col + b.w);
+                if (maxC - minC >= HOUSE_DOOR_WIDTH_TILES) {
+                    const startCol = minC + Math.floor(((maxC - minC) - HOUSE_DOOR_WIDTH_TILES) / 2);
+                    doors.push({ orientation: 'h', col: startCol, row: edgeRow, size: HOUSE_DOOR_WIDTH_TILES });
+                }
+            }
+        }
+    }
+    return doors;
+}
+
 function getRoomsForHouseGridGeometry(houseRecord) {
+    const bp = (houseRecord && houseRecord.builtin) ? BUILTIN_HOUSE_BLUEPRINTS[houseRecord.id] : null;
+    const flexRooms = hlGetFlexibleRoomsForHouse(houseRecord, bp);
+    if (flexRooms && flexRooms.length > 0) {
+        const maxCol = Math.max(8, ...flexRooms.map(r => r.col + r.w));
+        const maxRow = Math.max(8, ...flexRooms.map(r => r.row + r.h));
+        const hasNonLegacy = flexRooms.some(r => r.w !== 8 || r.h !== 8 || r.col % 8 !== 0 || r.row % 8 !== 0);
+        const gridW = hasNonLegacy ? maxCol : Math.max(16, maxCol);
+        const gridH = hasNonLegacy ? maxRow : Math.max(16, maxRow);
+        const colsPerSide = Math.max(2, Math.ceil(gridW / 8));
+        const rowsPerSide = Math.max(2, Math.ceil(gridH / 8));
+        return { colsPerSide, rowsPerSide, gridW, gridH };
+    }
     const rooms = Array.isArray(houseRecord && houseRecord.rooms) ? houseRecord.rooms : [];
     const total = rooms.length;
     if (total === 0) return { colsPerSide: 1, rowsPerSide: 1, gridW: 16, gridH: 16 };
@@ -2124,34 +2315,59 @@ function getRoomsForHouseGridGeometry(houseRecord) {
 }
 
 function findRoomInHouseRecord(house, roomRef) {
-    if (!house || !Array.isArray(house.rooms)) return null;
+    if (!house) return null;
     const raw = String(roomRef || '').trim();
     if (!raw) return null;
     const lower = raw.toLowerCase();
+    const roomSyn = {
+        kitchen: ['кухня', 'кухне', 'кухню', 'кухні', 'kitchen'],
+        hall: ['зал', 'зале', 'зала', 'залу', 'залі', 'гостиная', 'гостиной', 'вітальня', 'hall', 'parlor'],
+        room: ['комната', 'комнате', 'комнату', 'кімната', 'спальня', 'спальне', 'спальню', 'room', 'bedroom'],
+        corridor: ['коридор', 'коридоре', 'коридорі', 'corridor', 'hallway'],
+        bathroom: ['ванная', 'ванна', 'ванной', 'ванну', 'bathroom', 'bath', 'санузел']
+    };
+
+    const flexRooms = hlGetFlexibleRoomsForHouse(house);
+    if (flexRooms && flexRooms.length > 0) {
+        let match = flexRooms.find(r =>
+            String(r.id || '').toLowerCase() === lower ||
+            String(r.name || '').toLowerCase() === lower
+        );
+        if (match) return match;
+        for (const [key, group] of Object.entries(roomSyn)) {
+            if (group.includes(lower)) {
+                match = flexRooms.find(r =>
+                    String(r.id || '').toLowerCase() === key ||
+                    group.includes(String(r.name || '').toLowerCase())
+                );
+                if (match) return match;
+            }
+        }
+        if (/^\d+$/.test(raw)) {
+            const idx = parseInt(raw, 10) - 1;
+            if (idx >= 0 && idx < flexRooms.length) return flexRooms[idx];
+        }
+    }
+
+    const explicitRooms = Array.isArray(house.rooms) ? house.rooms : [];
     // 1) Совпадение по id или имени
-    let match = house.rooms.find(r =>
+    let match = explicitRooms.find(r =>
         String(r.id || '').toLowerCase() === lower ||
         String(r.name || '').toLowerCase() === lower
     );
     if (match) return match;
     // 2) Синонимы kitchen/hall/room/corridor (включая падежи)
-    const roomSyn = {
-        kitchen: ['кухня', 'кухне', 'кухню', 'кухні', 'kitchen'],
-        hall: ['зал', 'зале', 'зала', 'залу', 'залі', 'гостиная', 'гостиной', 'вітальня', 'hall', 'parlor'],
-        room: ['комната', 'комнате', 'комнату', 'кімната', 'спальня', 'спальне', 'спальню', 'room', 'bedroom'],
-        corridor: ['коридор', 'коридоре', 'коридорі', 'corridor', 'hallway']
-    };
     for (const group of Object.values(roomSyn)) {
         if (group.includes(lower)) {
-            match = house.rooms.find(r => group.includes(String(r.name || '').toLowerCase()));
+            match = explicitRooms.find(r => group.includes(String(r.name || '').toLowerCase()));
             if (match) return match;
         }
     }
     // 3) Номер комнаты 1..N (для явно созданных комнат)
     if (/^\d+$/.test(raw)) {
         const idx = parseInt(raw, 10) - 1;
-        if (idx >= 0 && idx < house.rooms.length) {
-            return house.rooms[idx];
+        if (idx >= 0 && idx < explicitRooms.length) {
+            return explicitRooms[idx];
         }
     }
     // 4) Встроенные комнаты по умолчанию (kitchen/hall/room/corridor) для builtin-домов
@@ -2188,9 +2404,14 @@ async function syncUserHousesToDb(user, state) {
     if (!window.supabaseClient || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
 
     try {
+        HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = null;
         const dbUser = await resolveAuthenticatedDbUser();
-        const uid = (dbUser && dbUser.id) ? dbUser.id : user.id;
-        const email = (dbUser && dbUser.email) || user.email || '';
+        if (!dbUser || !dbUser.id) {
+            HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = HOUSE_SYNC_DIAGNOSTICS.lastAuthError || 'Нет активной сессии Supabase.';
+            return false;
+        }
+        const uid = dbUser.id;
+        const email = dbUser.email || user.email || '';
         const tsNum = Number(state.ts || Date.now());
         const updatedAt = state.updatedAt || new Date(tsNum).toISOString();
         let ok = false;
@@ -2224,7 +2445,10 @@ async function syncUserHousesToDb(user, state) {
             } else if (isMissingTableError(uhErr)) {
                 markUserHousesTableMissing();
             } else if (isOfflineNetworkError(uhErr)) {
+                HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = uhErr.message || String(uhErr);
                 return false;
+            } else {
+                HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = uhErr.message || String(uhErr);
             }
         }
 
@@ -2239,7 +2463,10 @@ async function syncUserHousesToDb(user, state) {
                 .order('created_at', { ascending: false })
                 .limit(1);
 
-            if (selErr && isOfflineNetworkError(selErr)) return false;
+            if (selErr && isOfflineNetworkError(selErr)) {
+                HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = selErr.message || String(selErr);
+                return false;
+            }
 
             if (!selErr && existingRows && existingRows[0] && existingRows[0].id) {
                 const { data: updData, error: updErr } = await window.supabaseClient
@@ -2251,6 +2478,7 @@ async function syncUserHousesToDb(user, state) {
                     .eq('id', existingRows[0].id)
                     .select('id');
                 if (!updErr && updData && updData.length > 0) ok = true;
+                else if (updErr) HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = updErr.message || String(updErr);
             }
             if (!ok) {
                 const { error: insErr } = await window.supabaseClient
@@ -2266,10 +2494,13 @@ async function syncUserHousesToDb(user, state) {
                         created_by: uid
                     }]);
                 if (!insErr) ok = true;
+                else HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = insErr.message || String(insErr);
             }
         }
 
         if (ok) {
+            HOUSE_SYNC_DIAGNOSTICS.lastSyncAt = new Date().toISOString();
+            HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = null;
             try {
                 const pendingRaw = localStorage.getItem(`${USER_HOUSES_PENDING_PREFIX}::${user.id}`);
                 const pendingParsed = pendingRaw ? JSON.parse(pendingRaw) : null;
@@ -2280,6 +2511,7 @@ async function syncUserHousesToDb(user, state) {
         }
         return ok;
     } catch (e) {
+        HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = e && e.message ? e.message : String(e);
         return false;
     }
 }
@@ -2306,11 +2538,17 @@ async function syncUserHousesFromDb(user) {
 
     try {
         const dbUser = await resolveAuthenticatedDbUser();
-        const uid = (dbUser && dbUser.id) ? dbUser.id : user.id;
+        if (!dbUser || !dbUser.id) {
+            HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = HOUSE_SYNC_DIAGNOSTICS.lastAuthError || 'Нет активной сессии Supabase.';
+            applyHouseNavVisibility(user);
+            return localState;
+        }
+        const uid = dbUser.id;
 
         let tableState = null;
         let tableTs = 0;
         let userHousesTableReady = false;
+        let queryError = null;
 
         if (!isUserHousesTableMissing()) {
             const { data: uhRows, error: uhErr } = await window.supabaseClient
@@ -2333,6 +2571,8 @@ async function syncUserHousesFromDb(user) {
                 }
             } else if (uhErr && isMissingTableError(uhErr)) {
                 markUserHousesTableMissing();
+            } else if (uhErr) {
+                queryError = uhErr;
             }
         }
 
@@ -2348,6 +2588,8 @@ async function syncUserHousesFromDb(user) {
             .order('created_at', { ascending: false })
             .limit(1);
 
+        if (error && !queryError) queryError = error;
+
         if (!error && rows && rows[0] && rows[0].parameters && Array.isArray(rows[0].parameters.houses)) {
             legacyState = rows[0].parameters;
             legacyTs = Number(legacyState.ts || (legacyState.updatedAt ? new Date(legacyState.updatedAt).getTime() : 0) || (rows[0].created_at ? new Date(rows[0].created_at).getTime() : 0));
@@ -2355,19 +2597,22 @@ async function syncUserHousesFromDb(user) {
 
         const remote = (legacyTs > tableTs && legacyState) ? legacyState : (tableState || legacyState);
         const remoteTs = Math.max(tableTs, legacyTs);
-        const localTs = Number((localState && (localState.ts || (localState.updatedAt ? new Date(localState.updatedAt).getTime() : 0))) || 0);
+        const localTs = (localState && localState._isDefaultUntouched) ? 0 : Number((localState && (localState.ts || (localState.updatedAt ? new Date(localState.updatedAt).getTime() : 0))) || 0);
 
-        if (remote && remoteTs > localTs) {
+        if (remote && (remoteTs > localTs || (localState && localState._isDefaultUntouched))) {
             saveUserHousesStateLocal(user, remote);
             localState = loadUserHousesState(user);
             if (userHousesTableReady && (!tableState || legacyTs > tableTs)) {
                 await syncUserHousesToDb(user, localState);
             }
-        } else if (localState && (!remote || localTs > remoteTs || (userHousesTableReady && !tableState))) {
-            // Записываем дома пользователя в таблицу БД, если в ней ещё нет записи или локальная новее
+        } else if (localState && !localState._isDefaultUntouched && !queryError && (!remote || localTs > remoteTs || (userHousesTableReady && !tableState))) {
+            // Записываем дома пользователя в таблицу БД только если запрос прошёл без ошибок и локальное состояние было реально изменено
             await syncUserHousesToDb(user, localState);
         }
-    } catch (e) {}
+        HOUSE_SYNC_DIAGNOSTICS.lastSyncAt = new Date().toISOString();
+    } catch (e) {
+        HOUSE_SYNC_DIAGNOSTICS.lastHousesSyncError = e && e.message ? e.message : String(e);
+    }
 
     applyHouseNavVisibility(user);
     return localState;
@@ -2377,6 +2622,7 @@ window.UserHousesSync = {
     getState: (user) => loadUserHousesState(user),
     syncFromDb: syncUserHousesFromDb,
     syncToDb: syncUserHousesToDb,
+    getDiagnostics: () => ({ ...HOUSE_SYNC_DIAGNOSTICS }),
     getSetupSql: getHousesDatabaseSetupSql,
     isTableMissing: isUserHousesTableMissing,
     findHouse: (user, ref) => {
@@ -2456,7 +2702,7 @@ window.UserHousesSync = {
         const synced = await syncUserHousesToDb(user, state);
         return { house, oldName, newName: cleanNewName, synced };
     },
-    addRoom: async (user, roomName, houseRef) => {
+    addRoom: async (user, roomName, houseRef, opts = {}) => {
         if (!user || user.isGuest || !user.id || user.id === 'guest') {
             throw new Error('Требуется авторизация через Google (`login`).');
         }
@@ -2468,18 +2714,43 @@ window.UserHousesSync = {
             throw new Error(`Дом "${houseRef}" не найден в вашем аккаунте. Сначала создайте его: \`Add house\` ➔ \`${houseRef}\`.`);
         }
         if (!Array.isArray(house.rooms)) house.rooms = [];
-        const dup = house.rooms.find(r => String(r.name || '').toLowerCase() === cleanRoom.toLowerCase());
+        const existingFlex = hlGetFlexibleRoomsForHouse(house) || [];
+        const dup = existingFlex.find(r => String(r.name || '').toLowerCase() === cleanRoom.toLowerCase()) ||
+            house.rooms.find(r => String(r.name || '').toLowerCase() === cleanRoom.toLowerCase());
         if (dup) {
             throw new Error(`Комната "${dup.name}" уже есть в "${house.name}".`);
         }
-        const slotIndex = house.rooms.length;
+
+        const rw = (opts && Number(opts.w) >= 2 && Number(opts.w) <= 20) ? Number(opts.w) : 6;
+        const rh = (opts && Number(opts.h) >= 2 && Number(opts.h) <= 20) ? Number(opts.h) : 6;
+        const prefCol = (opts && Number.isInteger(opts.col)) ? opts.col : null;
+        const prefRow = (opts && Number.isInteger(opts.row)) ? opts.row : null;
+
+        const placement = hlFindFreeRoomRect(existingFlex, rw, rh, prefCol, prefRow);
+        if (!placement.ok) {
+            throw new Error(placement.error || 'Не удалось разместить комнату без наезда на другие.');
+        }
+
+        const slotIndex = existingFlex.length;
         const roomSlug = cleanRoom.toLowerCase().replace(/[^a-z0-9а-яєіїё]+/gi, '_').replace(/^_+|_+$/g, '') || `r_${slotIndex + 1}`;
         const newRoom = {
             id: `room_${roomSlug}_${slotIndex + 1}`,
             name: cleanRoom,
             slotIndex,
+            col: placement.rect.col,
+            row: placement.rect.row,
+            w: placement.rect.w,
+            h: placement.rect.h,
             createdAt: new Date().toISOString()
         };
+        if (house.builtin && Array.isArray(house.flexibleRooms) && house.flexibleRooms.length > 0) {
+            house.flexibleRooms.push({ ...newRoom });
+        } else if (house.builtin) {
+            const bp = BUILTIN_HOUSE_BLUEPRINTS[house.id];
+            if (bp && Array.isArray(bp.flexibleRooms)) {
+                house.flexibleRooms = [...bp.flexibleRooms.map((r, i) => hlNormalizeRoomRect(r, i, 2)), { ...newRoom }];
+            }
+        }
         house.rooms.push(newRoom);
         state.ts = Date.now();
         state.updatedAt = new Date(state.ts).toISOString();
@@ -2487,7 +2758,156 @@ window.UserHousesSync = {
         const synced = await syncUserHousesToDb(user, state);
         return { house, room: newRoom, synced };
     },
-    addThing: async (user, thingName, roomRef, houseRef, queueIdInput = 0) => {
+    moveRoom: async (user, houseRef, roomRef, targetCol, targetRow, liveRoom = null) => {
+        if (!user || user.isGuest || !user.id || user.id === 'guest') {
+            throw new Error('Требуется авторизация через Google (`login`).');
+        }
+        if (!Number.isInteger(targetCol) || !Number.isInteger(targetRow) || targetCol < 0 || targetRow < 0) {
+            throw new Error('⚠️ Укажите неотрицательные координаты `col,row` (например: `7,6`).');
+        }
+        const state = loadUserHousesState(user) || buildDefaultUserHousesState(user);
+        const house = findUserHouseByRef(state.houses, houseRef);
+        if (!house) throw new Error(`Дом "${houseRef}" не найден в вашем аккаунте.`);
+
+        const bp = house.builtin ? BUILTIN_HOUSE_BLUEPRINTS[house.id] : null;
+        let flexList = hlGetFlexibleRoomsForHouse(house, bp);
+        if (!flexList || flexList.length === 0) {
+            throw new Error(`В доме "${house.name}" нет комнат для перемещения.`);
+        }
+        const targetRoom = findRoomInHouseRecord({ ...house, flexibleRooms: flexList }, roomRef);
+        if (!targetRoom) throw new Error(`Комната "${roomRef}" не найдена в "${house.name}".`);
+
+        const idx = flexList.findIndex(r => r.id === targetRoom.id || String(r.name).toLowerCase() === String(targetRoom.name).toLowerCase());
+        if (idx === -1) throw new Error(`Комната "${roomRef}" не найдена.`);
+        const curRect = flexList[idx];
+        const nextRect = { ...curRect, col: targetCol, row: targetRow };
+        const conflict = flexList.find((r, i) => i !== idx && hlDoRoomRectsOverlap(nextRect, r));
+        if (conflict) {
+            throw new Error(`❌ Позиция ${targetCol},${targetRow} (${curRect.w}×${curRect.h}) наезжает на комнату "${conflict.name}" (${conflict.col},${conflict.row} ${conflict.w}×${conflict.h}).`);
+        }
+
+        const dx = targetCol - curRect.col;
+        const dy = targetRow - curRect.row;
+        const room = liveRoom || hlLoadHeadlessHouseRoom(user, house);
+        flexList[idx] = nextRect;
+        if (house.builtin) {
+            house.flexibleRooms = flexList;
+        }
+        if (Array.isArray(house.rooms)) {
+            const hr = house.rooms.find(r => r.id === curRect.id || String(r.name).toLowerCase() === String(curRect.name).toLowerCase());
+            if (hr) { hr.col = targetCol; hr.row = targetRow; hr.w = curRect.w; hr.h = curRect.h; }
+        }
+        if (room) {
+            room.flexibleRooms = flexList;
+            room.items.forEach(it => {
+                const c = Number(it.col) || 0;
+                const r = Number(it.row) || 0;
+                if (c >= curRect.col && r >= curRect.row && c < curRect.col + curRect.w && r < curRect.row + curRect.h) {
+                    it.col = c + dx;
+                    it.row = r + dy;
+                }
+            });
+            const maxC = Math.max(8, ...flexList.map(x => x.col + x.w));
+            const maxR = Math.max(8, ...flexList.map(x => x.row + x.h));
+            room.gridW = maxC;
+            room.gridH = maxR;
+        }
+        if (Array.isArray(house.things)) {
+            house.things.forEach(t => {
+                const c = Number(t.col) || 0;
+                const r = Number(t.row) || 0;
+                if (t.roomId === curRect.id || (c >= curRect.col && r >= curRect.row && c < curRect.col + curRect.w && r < curRect.row + curRect.h)) {
+                    t.col = c + dx;
+                    t.row = r + dy;
+                }
+            });
+        }
+
+        const nowTs = Date.now();
+        state.ts = nowTs;
+        state.updatedAt = new Date(nowTs).toISOString();
+        saveUserHousesStateLocal(user, state);
+        const cloudOk = await syncUserHousesToDb(user, state);
+        const persisted = room ? await hlPersistRoomLayout(user, house, room, { asyncCloud: false, customTs: nowTs }) : { synced: true };
+        return { house, roomRecord: nextRect, room, dx, dy, synced: Boolean(cloudOk && persisted.synced) };
+    },
+    resizeRoom: async (user, houseRef, roomRef, newW, newH, liveRoom = null) => {
+        if (!user || user.isGuest || !user.id || user.id === 'guest') {
+            throw new Error('Требуется авторизация через Google (`login`).');
+        }
+        if (!Number.isInteger(newW) || !Number.isInteger(newH) || newW < 2 || newH < 2 || newW > 20 || newH > 20) {
+            throw new Error('⚠️ Размер комнаты должен быть от 2×2 до 20×20 (например: `8x6`).');
+        }
+        const state = loadUserHousesState(user) || buildDefaultUserHousesState(user);
+        const house = findUserHouseByRef(state.houses, houseRef);
+        if (!house) throw new Error(`Дом "${houseRef}" не найден в вашем аккаунте.`);
+
+        const bp = house.builtin ? BUILTIN_HOUSE_BLUEPRINTS[house.id] : null;
+        let flexList = hlGetFlexibleRoomsForHouse(house, bp);
+        if (!flexList || flexList.length === 0) {
+            throw new Error(`В доме "${house.name}" нет комнат для изменения размера.`);
+        }
+        const targetRoom = findRoomInHouseRecord({ ...house, flexibleRooms: flexList }, roomRef);
+        if (!targetRoom) throw new Error(`Комната "${roomRef}" не найдена в "${house.name}".`);
+
+        const idx = flexList.findIndex(r => r.id === targetRoom.id || String(r.name).toLowerCase() === String(targetRoom.name).toLowerCase());
+        const curRect = flexList[idx];
+        const nextRect = { ...curRect, w: newW, h: newH };
+        const conflict = flexList.find((r, i) => i !== idx && hlDoRoomRectsOverlap(nextRect, r));
+        if (conflict) {
+            throw new Error(`❌ Размер ${newW}×${newH} для "${curRect.name}" наезжает на комнату "${conflict.name}" (${conflict.col},${conflict.row} ${conflict.w}×${conflict.h}).`);
+        }
+
+        const room = liveRoom || hlLoadHeadlessHouseRoom(user, house);
+        flexList[idx] = nextRect;
+        if (house.builtin) {
+            house.flexibleRooms = flexList;
+        }
+        if (Array.isArray(house.rooms)) {
+            const hr = house.rooms.find(r => r.id === curRect.id || String(r.name).toLowerCase() === String(curRect.name).toLowerCase());
+            if (hr) { hr.col = curRect.col; hr.row = curRect.row; hr.w = newW; hr.h = newH; }
+        }
+        if (room) {
+            room.flexibleRooms = flexList;
+            const maxC = Math.max(8, ...flexList.map(x => x.col + x.w));
+            const maxR = Math.max(8, ...flexList.map(x => x.row + x.h));
+            room.gridW = maxC;
+            room.gridH = maxR;
+            // Проверяем, не вылезли ли предметы внутри этой комнаты за новые границы
+            const insideItems = room.items.filter(it => !it.hidden && it.col >= curRect.col && it.row >= curRect.row && it.col < curRect.col + curRect.w && it.row < curRect.row + curRect.h);
+            const others = room.items.filter(it => !it.hidden && !insideItems.includes(it));
+            const placedInNew = [...others];
+            for (const it of insideItems) {
+                const fits = it.col + it.w <= curRect.col + newW && it.row + it.h <= curRect.row + newH &&
+                    hlCanPlaceItem(room, it.id, it.col, it.row, it.w, it.h, placedInNew);
+                if (!fits) {
+                    let found = null;
+                    for (let r = curRect.row; r <= curRect.row + newH - it.h && !found; r++) {
+                        for (let c = curRect.col; c <= curRect.col + newW - it.w && !found; c++) {
+                            if (hlCanPlaceItem(room, it.id, c, r, it.w, it.h, placedInNew)) {
+                                found = { col: c, row: r };
+                            }
+                        }
+                    }
+                    if (!found) {
+                        throw new Error(`⚠️ Предмет "${hlGetItemLabel(it)}" не помещается в новый размер комнаты ${newW}×${newH}.`);
+                    }
+                    it.col = found.col;
+                    it.row = found.row;
+                }
+                placedInNew.push(it);
+            }
+        }
+
+        const nowTs = Date.now();
+        state.ts = nowTs;
+        state.updatedAt = new Date(nowTs).toISOString();
+        saveUserHousesStateLocal(user, state);
+        const cloudOk = await syncUserHousesToDb(user, state);
+        const persisted = room ? await hlPersistRoomLayout(user, house, room, { asyncCloud: false, customTs: nowTs }) : { synced: true };
+        return { house, roomRecord: nextRect, room, w: newW, h: newH, synced: Boolean(cloudOk && persisted.synced) };
+    },
+    addThing: async (user, thingName, roomRef, houseRef, queueIdInput = 0, opts = {}) => {
         if (!user || user.isGuest || !user.id || user.id === 'guest') {
             throw new Error('Требуется авторизация через Google (`login`).');
         }
@@ -2500,56 +2920,29 @@ window.UserHousesSync = {
         }
 
         const headlessRoom = hlLoadHeadlessHouseRoom(user, house);
-        const colsPerSide = (headlessRoom && headlessRoom.colsPerSide)
-            ? headlessRoom.colsPerSide
-            : (((house.rooms && house.rooms.length > 0) ? house.rooms.length : 4) <= 4 ? 2 : Math.max(2, Math.ceil(Math.sqrt(house.rooms.length))));
-
-        let room = findRoomInHouseRecord(house, roomRef);
-        let qCol = 0;
-        let qRow = 0;
-        let slotIdx = 0;
-
-        if (!room && house.builtin) {
-            const blueprint = BUILTIN_HOUSE_BLUEPRINTS[house.id] || {};
-            const ql = (headlessRoom && headlessRoom.quadrantLayout) ||
-                hlResolveQuadrantLayout(house.quadrantLayout, blueprint.quadrantLayout);
-            const lowerRef = String(roomRef || '').trim().toLowerCase();
-            const builtinKeyMap = {
-                kitchen: 'kitchen', кухня: 'kitchen', кухню: 'kitchen',
-                hall: 'hall', зал: 'hall', зала: 'hall', залу: 'hall', гостиная: 'hall', parlor: 'hall',
-                room: 'room', комната: 'room', комнату: 'room', спальня: 'room', кімната: 'room', bedroom: 'room',
-                corridor: 'corridor', коридор: 'corridor', hallway: 'corridor'
-            };
-            let key = builtinKeyMap[lowerRef] || null;
-            if (!key && /^[1-4]$/.test(lowerRef)) {
-                const slotCoords = [[0, 0], [1, 0], [0, 1], [1, 1]][parseInt(lowerRef, 10) - 1];
-                key = Object.keys(ql).find(k => ql[k][0] === slotCoords[0] && ql[k][1] === slotCoords[1]) || 'kitchen';
-            }
-            if (key && ql[key]) {
-                qCol = ql[key][0];
-                qRow = ql[key][1];
-                slotIdx = qRow * colsPerSide + qCol;
-                room = { id: `builtin_${key}`, name: key, slotIndex: slotIdx };
-            }
-        } else if (room) {
-            slotIdx = Number(room.slotIndex) || 0;
-            qCol = slotIdx % colsPerSide;
-            qRow = Math.floor(slotIdx / colsPerSide);
-        }
-
+        const room = findRoomInHouseRecord(house, roomRef);
         if (!room) {
             throw new Error(`Комната "${roomRef}" не найдена в "${house.name}". Сначала создайте комнату: \`Add room\` ➔ \`${roomRef}\` ➔ \`to house\` ➔ \`${house.number || house.name}\`.`);
         }
 
         if (!Array.isArray(house.things)) house.things = [];
         const preset = getThingPreset(cleanThing);
+        if (opts && opts.sizeInput) {
+            const parsedSize = parseThingShapeInput(opts.sizeInput);
+            if (!parsedSize || parsedSize.w === null || parsedSize.h === null) {
+                throw new Error(`⚠️ Некорректный размер "${opts.sizeInput}". Пример: \`2x2\` или \`2x4\`.`);
+            }
+            preset.w = parsedSize.w;
+            preset.h = parsedSize.h;
+            if (parsedSize.shape) preset.shape = parsedSize.shape;
+        }
         const queueNum = parseInt(String(queueIdInput || '0').replace(/[^\d]/g, ''), 10) || 0;
 
-        // Вычисляем свободное место внутри подквадрата 8×8 этой комнаты с учётом ВСЕХ предметов (включая встроенные)
-        const minC = qCol * 8;
-        const minR = qRow * 8;
-        const maxC = minC + 8;
-        const maxR = minR + 8;
+        const bounds = hlGetRoomQuadBounds(headlessRoom, room, house);
+        const minC = bounds ? bounds.minCol : ((Number(room.col) >= 0) ? room.col : ((Number(room.slotIndex) || 0) % (headlessRoom && headlessRoom.colsPerSide || 2)) * 8);
+        const minR = bounds ? bounds.minRow : ((Number(room.row) >= 0) ? room.row : Math.floor((Number(room.slotIndex) || 0) / (headlessRoom && headlessRoom.colsPerSide || 2)) * 8);
+        const maxC = bounds ? (bounds.maxCol + 1) : (minC + (Number(room.w) || 8));
+        const maxR = bounds ? (bounds.maxRow + 1) : (minR + (Number(room.h) || 8));
 
         const obstacles = (headlessRoom && Array.isArray(headlessRoom.items) && headlessRoom.items.length > 0)
             ? headlessRoom.items.filter(it => !it.hidden)
@@ -2580,7 +2973,7 @@ window.UserHousesSync = {
             label: preset.label,
             roomId: room.id,
             roomName: room.name,
-            slotIndex: slotIdx,
+            slotIndex: Number(room.slotIndex) || 0,
             queueId: queueNum,
             w: preset.w,
             h: preset.h,
@@ -2597,6 +2990,113 @@ window.UserHousesSync = {
         saveUserHousesStateLocal(user, state);
         const synced = await syncUserHousesToDb(user, state);
         return { house, room, thing: newThing, foundSpot, synced };
+    },
+    addLink: async (user, queueInput, thingRef, roomRef, houseRef, liveRoom = null) => {
+        if (!user || user.isGuest || !user.id || user.id === 'guest') {
+            throw new Error('Требуется авторизация через Google (`login`).');
+        }
+        const cleanQ = String(queueInput === undefined || queueInput === null ? '' : queueInput).trim().toLowerCase();
+        let queueNum = 0;
+        if (!['0', '-', 'none', 'нет', 'без', 'unlink'].includes(cleanQ)) {
+            if (!/^\d+$/.test(cleanQ)) {
+                throw new Error('⚠️ Укажите числовой номер очереди (например: `10`) или `0` / `-` для отвязки.');
+            }
+            queueNum = parseInt(cleanQ, 10) || 0;
+        }
+        const state = loadUserHousesState(user) || buildDefaultUserHousesState(user);
+        const house = findUserHouseByRef(state.houses, houseRef);
+        if (!house) throw new Error(`Дом "${houseRef}" не найден в вашем аккаунте.`);
+
+        let targetRoomObj = null;
+        if (roomRef) {
+            targetRoomObj = findRoomInHouseRecord(house, roomRef);
+            if (!targetRoomObj) {
+                throw new Error(`Комната "${roomRef}" не найдена в "${house.name}".`);
+            }
+        }
+        const room = liveRoom || hlLoadHeadlessHouseRoom(user, house);
+        if (!room) throw new Error(`Не удалось загрузить расстановку дома "${house.name}".`);
+
+        const item = hlResolveItemInRoom(room, thingRef, targetRoomObj, house);
+        if (!item) {
+            const rPart = targetRoomObj ? ` в комнате "${targetRoomObj.name}"` : '';
+            throw new Error(`Предмет "${thingRef}" не найден${rPart} дома "${house.name}".`);
+        }
+
+        item.queueId = queueNum;
+        if (Array.isArray(house.things)) {
+            const ut = house.things.find(t => t.id === item.id);
+            if (ut) ut.queueId = queueNum;
+        }
+        const nowTs = Date.now();
+        state.ts = nowTs;
+        state.updatedAt = new Date(nowTs).toISOString();
+        saveUserHousesStateLocal(user, state);
+        const cloudOk = await syncUserHousesToDb(user, state);
+        const persisted = await hlPersistRoomLayout(user, house, room, { asyncCloud: false, customTs: nowTs });
+        return {
+            house,
+            targetRoom: targetRoomObj,
+            room,
+            item,
+            itemName: hlGetItemLabel(item),
+            queueId: queueNum,
+            synced: Boolean(cloudOk && persisted.synced)
+        };
+    },
+    setWindowCurtains: async (user, houseRef, itemRef, targetState, liveRoom = null) => {
+        if (!user || user.isGuest || !user.id || user.id === 'guest') {
+            throw new Error('Требуется авторизация через Google (`login`).');
+        }
+        const state = loadUserHousesState(user) || buildDefaultUserHousesState(user);
+        const house = findUserHouseByRef(state.houses, houseRef);
+        if (!house) throw new Error(`Дом "${houseRef}" не найден в вашем аккаунте.`);
+        const room = liveRoom || hlLoadHeadlessHouseRoom(user, house);
+        if (!room) throw new Error(`Не удалось загрузить расстановку дома "${house.name}".`);
+
+        const rawRef = String(itemRef || '').trim().toLowerCase();
+        let windows = [];
+        if (!rawRef || ['all', 'все', 'всі', 'окна', 'windows'].includes(rawRef)) {
+            windows = room.items.filter(it => String(it.thingType || inferBuiltinThingType(it.id)) === 'window');
+        } else {
+            const single = hlResolveItemInRoom(room, itemRef);
+            if (single && String(single.thingType || inferBuiltinThingType(single.id)) === 'window') {
+                windows = [single];
+            } else if (!single) {
+                windows = room.items.filter(it => String(it.thingType || inferBuiltinThingType(it.id)) === 'window');
+            } else {
+                throw new Error(`Предмет "${hlGetItemLabel(single)}" не является окном.`);
+            }
+        }
+        if (windows.length === 0) {
+            throw new Error(`В "${house.name}" нет окон.`);
+        }
+        let resolvedState = targetState;
+        if (targetState === 'toggle') {
+            resolvedState = (windows[0].curtainState === 'closed') ? 'open' : 'closed';
+        }
+        windows.forEach(w => {
+            w.curtainState = resolvedState;
+            w.customStyled = true;
+            if (Array.isArray(house.things)) {
+                const ut = house.things.find(t => t.id === w.id);
+                if (ut) ut.curtainState = resolvedState;
+            }
+        });
+        const nowTs = Date.now();
+        state.ts = nowTs;
+        state.updatedAt = new Date(nowTs).toISOString();
+        saveUserHousesStateLocal(user, state);
+        const cloudOk = await syncUserHousesToDb(user, state);
+        const persisted = await hlPersistRoomLayout(user, house, room, { asyncCloud: false, customTs: nowTs });
+        return {
+            house,
+            room,
+            windows,
+            curtainState: resolvedState,
+            label: windows.length === 1 ? hlGetItemLabel(windows[0]) : `${windows.length} окна`,
+            synced: Boolean(cloudOk && persisted.synced)
+        };
     },
     setThingColor: async (user, houseRef, itemRef, colorInput, liveRoom = null) => {
         if (!user || user.isGuest || !user.id || user.id === 'guest') {
@@ -2793,13 +3293,15 @@ window.UserHousesSync = {
             if (pos && Number.isInteger(pos.col) && Number.isInteger(pos.row)) {
                 const nextRot = ((Math.round((Number(pos.rot) || 0) / 90) * 90) % 360 + 360) % 360;
                 const nextHidden = Boolean(pos.hidden);
-                const nextW = (Number(pos.baseW) >= 1 && Number(pos.baseW) <= 8) ? Number(pos.baseW) : (Number(t.w) || 2);
-                const nextH = (Number(pos.baseH) >= 1 && Number(pos.baseH) <= 8) ? Number(pos.baseH) : (Number(t.h) || 2);
+                const nextW = (Number(pos.baseW) >= 1 && Number(pos.baseW) <= 16) ? Number(pos.baseW) : (Number(t.w) || 2);
+                const nextH = (Number(pos.baseH) >= 1 && Number(pos.baseH) <= 16) ? Number(pos.baseH) : (Number(t.h) || 2);
                 const nextColor = typeof pos.color === 'string' ? pos.color : t.color;
                 const nextShape = typeof pos.shape === 'string' ? pos.shape : t.shape;
+                const nextCurtain = (pos.curtainState === 'open' || pos.curtainState === 'closed') ? pos.curtainState : t.curtainState;
                 const nextQueue = pos.queueId !== undefined ? (Number(pos.queueId) || 0) : (Number(t.queueId) || 0);
                 if (t.col !== pos.col || t.row !== pos.row || (Number(t.rot) || 0) !== nextRot || Boolean(t.hidden) !== nextHidden ||
-                    t.w !== nextW || t.h !== nextH || t.color !== nextColor || t.shape !== nextShape || (Number(t.queueId) || 0) !== nextQueue) {
+                    t.w !== nextW || t.h !== nextH || t.color !== nextColor || t.shape !== nextShape ||
+                    t.curtainState !== nextCurtain || (Number(t.queueId) || 0) !== nextQueue) {
                     t.col = pos.col;
                     t.row = pos.row;
                     t.rot = nextRot;
@@ -2808,6 +3310,7 @@ window.UserHousesSync = {
                     t.h = nextH;
                     if (nextColor) t.color = nextColor;
                     if (nextShape) t.shape = nextShape;
+                    if (nextCurtain) t.curtainState = nextCurtain;
                     t.queueId = nextQueue;
                     changed = true;
                 }
@@ -2870,7 +3373,7 @@ window.UserHousesSync = {
         const nowTs = Date.now();
         const nowIso = new Date(nowTs).toISOString();
 
-        if (house.builtin) {
+        if (house.builtin && (!house.flexibleRooms || !house.flexibleRooms.length) && !(BUILTIN_HOUSE_BLUEPRINTS[house.id] && BUILTIN_HOUSE_BLUEPRINTS[house.id].flexibleRooms)) {
             const blueprint = BUILTIN_HOUSE_BLUEPRINTS[house.id] || {};
             const ql = hlResolveQuadrantLayout(
                 (liveRoom && liveRoom.quadrantLayout) || house.quadrantLayout || blueprint.quadrantLayout,
@@ -2963,67 +3466,80 @@ window.UserHousesSync = {
             };
         }
 
-        // Пользовательский (не встроенный) дом
-        if (!Array.isArray(house.rooms) || house.rooms.length < 2) {
+        // Дом с гибкими комнатами или пользовательский дом
+        const bpForFlex = house.builtin ? BUILTIN_HOUSE_BLUEPRINTS[house.id] : null;
+        let flexList = hlGetFlexibleRoomsForHouse(house, bpForFlex);
+        if (!flexList || flexList.length < 2) {
             throw new Error(`⚠️ В доме "${house.name}" должно быть минимум 2 комнаты для смены местами.`);
         }
-        house.rooms.forEach((r, idx) => {
-            if (!Number.isInteger(r.slotIndex)) r.slotIndex = idx;
-        });
-
-        const roomA = findRoomInHouseRecord(house, roomARef);
-        const roomB = findRoomInHouseRecord(house, roomBRef);
+        const roomA = findRoomInHouseRecord({ ...house, flexibleRooms: flexList }, roomARef);
+        const roomB = findRoomInHouseRecord({ ...house, flexibleRooms: flexList }, roomBRef);
         if (!roomA) throw new Error(`Комната "${roomARef}" не найдена в "${house.name}".`);
         if (!roomB) throw new Error(`Комната "${roomBRef}" не найдена в "${house.name}".`);
         if (roomA.id === roomB.id) throw new Error('⚠️ Укажите две разные комнаты.');
 
-        const geom = getRoomsForHouseGridGeometry(house);
-        const colsPerSide = geom.colsPerSide || 2;
-        const slotA = Number(roomA.slotIndex);
-        const slotB = Number(roomB.slotIndex);
-        const ax = slotA % colsPerSide;
-        const ay = Math.floor(slotA / colsPerSide);
-        const bx = slotB % colsPerSide;
-        const by = Math.floor(slotB / colsPerSide);
-        const dxA = (bx - ax) * 8;
-        const dyA = (by - ay) * 8;
-        const dxB = (ax - bx) * 8;
-        const dyB = (ay - by) * 8;
+        const idxA = flexList.findIndex(r => r.id === roomA.id);
+        const idxB = flexList.findIndex(r => r.id === roomB.id);
+        const rectA = { ...flexList[idxA] };
+        const rectB = { ...flexList[idxB] };
 
+        const testA = { ...rectA, col: rectB.col, row: rectB.row };
+        const testB = { ...rectB, col: rectA.col, row: rectA.row };
+        const conflictA = flexList.find((r, i) => i !== idxA && i !== idxB && hlDoRoomRectsOverlap(testA, r));
+        const conflictB = flexList.find((r, i) => i !== idxA && i !== idxB && hlDoRoomRectsOverlap(testB, r));
+        if (conflictA || conflictB || hlDoRoomRectsOverlap(testA, testB)) {
+            throw new Error(`⚠️ Комнаты "${rectA.name}" (${rectA.w}×${rectA.h}) и "${rectB.name}" (${rectB.w}×${rectB.h}) невозможно поменять местами без наезда на соседние комнаты.`);
+        }
+
+        const dxA = rectB.col - rectA.col;
+        const dyA = rectB.row - rectA.row;
+        const dxB = rectA.col - rectB.col;
+        const dyB = rectA.row - rectB.row;
+
+        const inRect = (c, r, rect) => c >= rect.col && r >= rect.row && c < rect.col + rect.w && r < rect.row + rect.h;
         let movedCount = 0;
         room.items.forEach(item => {
-            const qx = Math.floor((Number(item.col) || 0) / 8);
-            const qy = Math.floor((Number(item.row) || 0) / 8);
-            if (qx === ax && qy === ay) {
-                item.col += dxA;
-                item.row += dyA;
+            const c = Number(item.col) || 0;
+            const r = Number(item.row) || 0;
+            if (inRect(c, r, rectA)) {
+                item.col = c + dxA;
+                item.row = r + dyA;
                 movedCount++;
-            } else if (qx === bx && qy === by) {
-                item.col += dxB;
-                item.row += dyB;
+            } else if (inRect(c, r, rectB)) {
+                item.col = c + dxB;
+                item.row = r + dyB;
                 movedCount++;
             }
         });
 
         if (Array.isArray(house.things)) {
             house.things.forEach(t => {
-                const qx = Math.floor((Number(t.col) || 0) / 8);
-                const qy = Math.floor((Number(t.row) || 0) / 8);
-                if (t.roomId === roomA.id || (qx === ax && qy === ay)) {
-                    t.col += dxA;
-                    t.row += dyA;
-                    t.slotIndex = slotB;
-                } else if (t.roomId === roomB.id || (qx === bx && qy === by)) {
-                    t.col += dxB;
-                    t.row += dyB;
-                    t.slotIndex = slotA;
+                const c = Number(t.col) || 0;
+                const r = Number(t.row) || 0;
+                if (t.roomId === rectA.id || inRect(c, r, rectA)) {
+                    t.col = c + dxA;
+                    t.row = r + dyA;
+                    t.slotIndex = rectB.slotIndex;
+                } else if (t.roomId === rectB.id || inRect(c, r, rectB)) {
+                    t.col = c + dxB;
+                    t.row = r + dyB;
+                    t.slotIndex = rectA.slotIndex;
                 }
             });
         }
 
-        roomA.slotIndex = slotB;
-        roomB.slotIndex = slotA;
-        house.rooms.sort((a, b) => (Number(a.slotIndex) || 0) - (Number(b.slotIndex) || 0));
+        flexList[idxA].col = rectB.col;
+        flexList[idxA].row = rectB.row;
+        flexList[idxB].col = rectA.col;
+        flexList[idxB].row = rectA.row;
+        if (house.builtin) house.flexibleRooms = flexList;
+        if (Array.isArray(house.rooms)) {
+            const ha = house.rooms.find(r => r.id === rectA.id);
+            const hb = house.rooms.find(r => r.id === rectB.id);
+            if (ha) { ha.col = rectB.col; ha.row = rectB.row; ha.slotIndex = rectB.slotIndex; }
+            if (hb) { hb.col = rectA.col; hb.row = rectA.row; hb.slotIndex = rectA.slotIndex; }
+        }
+        if (room) room.flexibleRooms = flexList;
 
         state.ts = nowTs;
         state.updatedAt = nowIso;
@@ -3033,10 +3549,10 @@ window.UserHousesSync = {
         return {
             house,
             room,
-            roomAName: roomA.name,
-            roomBName: roomB.name,
-            slotA,
-            slotB,
+            roomAName: rectA.name,
+            roomBName: rectB.name,
+            slotA: rectA.slotIndex,
+            slotB: rectB.slotIndex,
             movedCount,
             synced: Boolean(cloudOk && persisted.synced)
         };
@@ -3057,12 +3573,33 @@ window.UserHousesSync = {
             throw new Error(`Не удалось загрузить расстановку дома "${house.name}".`);
         }
 
-        let targetQx = 0;
-        let targetQy = 0;
+        let originX = 0;
+        let originY = 0;
+        let roomW = 8;
+        let roomH = 8;
         let roomDisplayName = String(roomRef || '').trim();
-        let targetRoomObj = null;
+        let flexList = null;
+        let flexIdx = -1;
 
-        if (house.builtin) {
+        const bpForFlex = house.builtin ? BUILTIN_HOUSE_BLUEPRINTS[house.id] : null;
+        const maybeFlex = (room.flexibleRooms && Array.isArray(room.flexibleRooms) && room.flexibleRooms.length)
+            ? room.flexibleRooms
+            : hlGetFlexibleRoomsForHouse(house, bpForFlex);
+
+        if (maybeFlex && maybeFlex.length > 0) {
+            flexList = maybeFlex.map((r, i) => ({ ...hlNormalizeRoomRect(r, i, 2) }));
+            const foundRoom = findRoomInHouseRecord({ ...house, flexibleRooms: flexList }, roomRef);
+            if (!foundRoom) {
+                throw new Error(`Комната "${roomRef}" не найдена в "${house.name}".`);
+            }
+            flexIdx = flexList.findIndex(r => r.id === foundRoom.id || String(r.name).toLowerCase() === String(foundRoom.name).toLowerCase());
+            const rObj = flexList[flexIdx];
+            originX = rObj.col;
+            originY = rObj.row;
+            roomW = rObj.w;
+            roomH = rObj.h;
+            roomDisplayName = rObj.name;
+        } else if (house.builtin) {
             const blueprint = BUILTIN_HOUSE_BLUEPRINTS[house.id] || {};
             const ql = hlResolveQuadrantLayout(
                 (liveRoom && liveRoom.quadrantLayout) || room.quadrantLayout || house.quadrantLayout || blueprint.quadrantLayout,
@@ -3090,30 +3627,34 @@ window.UserHousesSync = {
                 throw new Error(`Комната "${roomRef}" не найдена (доступны: kitchen, hall, room, corridor).`);
             }
             const labelsRu = { kitchen: 'Кухня', hall: 'Зал', room: 'Комната', corridor: 'Коридор' };
-            targetQx = ql[matchedKey][0];
-            targetQy = ql[matchedKey][1];
+            originX = ql[matchedKey][0] * 8;
+            originY = ql[matchedKey][1] * 8;
             roomDisplayName = labelsRu[matchedKey] || matchedKey;
         } else {
-            if (!Array.isArray(house.rooms) || house.rooms.length === 0) {
-                throw new Error(`В доме "${house.name}" пока нет комнат.`);
-            }
-            house.rooms.forEach((r, idx) => {
-                if (!Number.isInteger(r.slotIndex)) r.slotIndex = idx;
-            });
-            targetRoomObj = findRoomInHouseRecord(house, roomRef);
-            if (!targetRoomObj) {
-                throw new Error(`Комната "${roomRef}" не найдена в "${house.name}".`);
-            }
-            const geom = getRoomsForHouseGridGeometry(house);
-            const colsPerSide = geom.colsPerSide || 2;
-            const slotIdx = Number(targetRoomObj.slotIndex) || 0;
-            targetQx = slotIdx % colsPerSide;
-            targetQy = Math.floor(slotIdx / colsPerSide);
-            roomDisplayName = targetRoomObj.name;
+            throw new Error(`В доме "${house.name}" пока нет комнат.`);
         }
 
-        const originX = targetQx * 8;
-        const originY = targetQy * 8;
+        let targetRoomW = roomW;
+        let targetRoomH = roomH;
+        if (flexList && flexIdx !== -1 && roomW !== roomH) {
+            const swappedCand = { ...flexList[flexIdx], w: roomH, h: roomW };
+            const overlap = flexList.some((r, i) => i !== flexIdx && hlDoRoomRectsOverlap(swappedCand, r));
+            if (!overlap) {
+                targetRoomW = roomH;
+                targetRoomH = roomW;
+                flexList[flexIdx].w = targetRoomW;
+                flexList[flexIdx].h = targetRoomH;
+                if (house.builtin) house.flexibleRooms = flexList;
+                if (Array.isArray(house.rooms)) {
+                    const hr = house.rooms.find(r => r.id === flexList[flexIdx].id);
+                    if (hr) { hr.w = targetRoomW; hr.h = targetRoomH; }
+                }
+                room.flexibleRooms = flexList;
+                room.gridW = Math.max(8, ...flexList.map(r => r.col + r.w));
+                room.gridH = Math.max(8, ...flexList.map(r => r.row + r.h));
+            }
+        }
+
         const nowTs = Date.now();
         const nowIso = new Date(nowTs).toISOString();
 
@@ -3123,23 +3664,23 @@ window.UserHousesSync = {
         room.items.forEach(item => {
             const oldW = Number(item.w) || 1;
             const oldH = Number(item.h) || 1;
-            const itemQx = Math.floor((Number(item.col) + oldW * 0.5) / 8);
-            const itemQy = Math.floor((Number(item.row) + oldH * 0.5) / 8);
-            if (itemQx !== targetQx || itemQy !== targetQy) return;
+            const cx = Number(item.col) + oldW * 0.5;
+            const cy = Number(item.row) + oldH * 0.5;
+            if (cx < originX || cy < originY || cx >= originX + roomW || cy >= originY + roomH) return;
 
             const localX = (Number(item.col) || 0) - originX;
             const localY = (Number(item.row) || 0) - originY;
             const nextRot = hlNormalizeRotationDeg((item.rot || 0) + deltaDeg);
             const nextDims = hlGetRotatedDimensions(item.baseW || oldW, item.baseH || oldH, nextRot);
 
-            let newLocalX = deltaDeg > 0 ? (8 - localY - oldH) : localY;
-            let newLocalY = deltaDeg > 0 ? localX : (8 - localX - oldW);
-            newLocalX = Math.max(0, Math.min(8 - nextDims.w, newLocalX));
-            newLocalY = Math.max(0, Math.min(8 - nextDims.h, newLocalY));
+            let newLocalX = deltaDeg > 0 ? (roomH - localY - oldH) : localY;
+            let newLocalY = deltaDeg > 0 ? localX : (roomW - localX - oldW);
+            newLocalX = Math.max(0, Math.min(targetRoomW - nextDims.w, newLocalX));
+            newLocalY = Math.max(0, Math.min(targetRoomH - nextDims.h, newLocalY));
 
             item.col = originX + newLocalX;
             item.row = originY + newLocalY;
-            item.rot = nextDims.rot;
+            item.rot = nextRot;
             item.w = nextDims.w;
             item.h = nextDims.h;
             rotatedCount++;
@@ -3147,7 +3688,7 @@ window.UserHousesSync = {
         });
 
         let synced = true;
-        if (rotatedCount > 0) {
+        if (rotatedCount > 0 || (targetRoomW !== roomW)) {
             if (Array.isArray(house.things)) {
                 house.things.forEach(t => {
                     const upd = rotatedMap.get(t.id);
@@ -3194,22 +3735,33 @@ const BUILTIN_HOUSE_BLUEPRINTS = {
             room: [0, 1],
             corridor: [1, 1]
         },
-        gridW: 16,
-        gridH: 16,
-        colsPerSide: 2,
+        flexibleRooms: [
+            { id: 'kitchen', name: 'Кухня', slotIndex: 0, col: 0, row: 0, w: 8, h: 6, tagIcon: '🍳' },
+            { id: 'hall', name: 'Зал', slotIndex: 1, col: 8, row: 0, w: 9, h: 6, tagIcon: '🛋️' },
+            { id: 'room', name: 'Спальня', slotIndex: 2, col: 0, row: 6, w: 7, h: 6, tagIcon: '🛏️' },
+            { id: 'corridor', name: 'Коридор', slotIndex: 3, col: 7, row: 7, w: 6, h: 4, tagIcon: '🚪' },
+            { id: 'bathroom', name: 'Ванная', slotIndex: 4, col: 13, row: 7, w: 4, h: 5, tagIcon: '🚿' }
+        ],
+        gridW: 17,
+        gridH: 12,
+        colsPerSide: 3,
         rowsPerSide: 2,
         items: [
             { id: 'washer', label: 'Стиральная машина', thingType: 'washer', w: 2, h: 2, col: 0, row: 0 },
             { id: 'stove', label: 'Печь', thingType: 'stove', w: 2, h: 2, col: 5, row: 0 },
-            { id: 'table', label: 'Зелёный столик', thingType: 'table', color: 'green', shape: 'rect', w: 2, h: 1, col: 0, row: 5 },
-            { id: 'table_brown', label: 'Коричневый столик', thingType: 'table', color: 'brown', shape: 'rect', w: 2, h: 1, col: 0, row: 6 },
-            { id: 'multicooker', label: 'Мультиварка', thingType: 'multicooker', w: 1, h: 1, col: 3, row: 5 },
+            { id: 'table', label: 'Зелёный столик', thingType: 'table', color: 'green', shape: 'rect', w: 2, h: 1, col: 0, row: 4 },
+            { id: 'table_brown', label: 'Коричневый столик', thingType: 'table', color: 'brown', shape: 'rect', w: 2, h: 1, col: 2, row: 4 },
+            { id: 'multicooker', label: 'Мультиварка', thingType: 'multicooker', w: 1, h: 1, col: 4, row: 4 },
             { id: 'tv', label: 'Телевизор', thingType: 'tv', w: 2, h: 2, col: 9, row: 0 },
-            { id: 'router', label: 'Роутер', thingType: 'router', w: 1, h: 1, col: 14, row: 0 },
-            { id: 'hall_table', label: 'Коричневый столик', thingType: 'table', color: 'brown', shape: 'rect', w: 2, h: 1, col: 9, row: 3 },
-            { id: 'armchair', label: 'Кресло', thingType: 'armchair', w: 2, h: 2, col: 13, row: 3 },
-            { id: 'sofa', label: 'Диван', thingType: 'sofa', w: 5, h: 2, col: 8, row: 6 },
-            { id: 'armchair2', label: 'Кресло справа', thingType: 'armchair', w: 2, h: 2, col: 13, row: 6 }
+            { id: 'router', label: 'Роутер', thingType: 'router', w: 1, h: 1, col: 15, row: 0 },
+            { id: 'hall_table', label: 'Коричневый столик', thingType: 'table', color: 'brown', shape: 'rect', w: 2, h: 1, col: 9, row: 2 },
+            { id: 'armchair', label: 'Кресло', thingType: 'armchair', w: 2, h: 2, col: 15, row: 2 },
+            { id: 'sofa', label: 'Диван', thingType: 'sofa', w: 5, h: 2, col: 8, row: 4 },
+            { id: 'armchair2', label: 'Кресло справа', thingType: 'armchair', w: 2, h: 2, col: 14, row: 4 },
+            { id: 'closet1', label: 'Шкаф', thingType: 'closet', doors: 3, w: 3, h: 2, col: 0, row: 6 },
+            { id: 'bed1', label: 'Кровать', thingType: 'bed', w: 2, h: 4, col: 5, row: 6 },
+            { id: 'dresser1', label: 'Комод', thingType: 'dresser', w: 2, h: 1, col: 0, row: 10 },
+            { id: 'sink1', label: 'Умывальник', thingType: 'sink', w: 1, h: 1, col: 15, row: 8 }
         ]
     },
     house2: {
@@ -3235,9 +3787,11 @@ const BUILTIN_HOUSE_BLUEPRINTS = {
             { id: 'closet2_1', label: 'Шкаф 1', thingType: 'closet', w: 2, h: 2, col: 8, row: 0 },
             { id: 'closet2_2', label: 'Шкаф 2', thingType: 'closet', w: 2, h: 2, col: 10, row: 0 },
             { id: 'closet2_3', label: 'Шкаф 3', thingType: 'closet', w: 2, h: 2, col: 12, row: 0 },
+            { id: 'radiator2_1', label: 'Батарея 1', thingType: 'radiator', w: 2, h: 1, col: 14, row: 0 },
             { id: 'closet2_4', label: 'Шкаф 4', thingType: 'closet', w: 2, h: 2, col: 8, row: 3 },
             { id: 'hall2_table', label: 'Столик в зале', thingType: 'table', color: 'brown', shape: 'rect', w: 2, h: 1, col: 11, row: 3 },
             { id: 'armchair_h2', label: 'Кресло', thingType: 'armchair', w: 2, h: 2, col: 10, row: 5 },
+            { id: 'radiator2_2', label: 'Батарея 2', thingType: 'radiator', w: 2, h: 1, col: 8, row: 7 },
             { id: 'laptop2', label: 'Ноутбук', thingType: 'laptop', w: 1, h: 1, col: 13, row: 2 },
             { id: 'desk2', label: 'Столик у окна', thingType: 'table', color: 'brown', shape: 'rect', w: 1, h: 2, col: 14, row: 2 },
             { id: 'window2_1', label: 'Правое окно 1', thingType: 'window', w: 1, h: 2, col: 15, row: 2 },
@@ -3334,8 +3888,23 @@ function hlCanItemPassThroughDoor(item) {
     return Math.min(Number(item.w) || 0, Number(item.h) || 0) <= HOUSE_DOOR_WIDTH_TILES;
 }
 
+function hlGetContainingFlexibleRoomIndex(room, col, row, w, h) {
+    if (!room || !Array.isArray(room.flexibleRooms) || room.flexibleRooms.length === 0) return -1;
+    for (let i = 0; i < room.flexibleRooms.length; i++) {
+        const rr = room.flexibleRooms[i];
+        if (col >= rr.col && row >= rr.row && (col + w) <= (rr.col + rr.w) && (row + h) <= (rr.row + rr.h)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 function hlStraddlesQuadrantWall(room, col, row, w, h) {
-    if (!room || !room.quadrants) return false;
+    if (!room) return false;
+    if (Array.isArray(room.flexibleRooms) && room.flexibleRooms.length > 0) {
+        return hlGetContainingFlexibleRoomIndex(room, col, row, w, h) === -1;
+    }
+    if (!room.quadrants) return false;
     const c1 = Math.floor(col / 8);
     const c2 = Math.floor((col + w - 1) / 8);
     const r1 = Math.floor(row / 8);
@@ -3344,7 +3913,11 @@ function hlStraddlesQuadrantWall(room, col, row, w, h) {
 }
 
 function hlGetItemQuadrant(room, col, row, w, h) {
-    if (!room || !room.quadrants) return 0;
+    if (!room) return 0;
+    if (Array.isArray(room.flexibleRooms) && room.flexibleRooms.length > 0) {
+        return hlGetContainingFlexibleRoomIndex(room, col, row, w, h);
+    }
+    if (!room.quadrants) return 0;
     if (hlStraddlesQuadrantWall(room, col, row, w, h)) return -1;
     const colsPerSide = room.colsPerSide || Math.max(2, Math.round(room.gridW / 8));
     const qCol = Math.floor(col / 8);
@@ -3447,12 +4020,12 @@ function hlApplyLayoutMap(room, savedMap) {
     for (const item of room.items) {
         const candidate = savedMap[item.id];
         if (candidate && typeof candidate === 'object') {
-            if (Number(candidate.baseW) >= 1 && Number(candidate.baseW) <= 8) {
+            if (Number(candidate.baseW) >= 1 && Number(candidate.baseW) <= 16) {
                 if (item.baseW !== Number(candidate.baseW)) changed = true;
                 item.baseW = Number(candidate.baseW);
                 item.customStyled = true;
             }
-            if (Number(candidate.baseH) >= 1 && Number(candidate.baseH) <= 8) {
+            if (Number(candidate.baseH) >= 1 && Number(candidate.baseH) <= 16) {
                 if (item.baseH !== Number(candidate.baseH)) changed = true;
                 item.baseH = Number(candidate.baseH);
                 item.customStyled = true;
@@ -3465,6 +4038,11 @@ function hlApplyLayoutMap(room, savedMap) {
             if (typeof candidate.shape === 'string' && candidate.shape) {
                 if (item.shape !== candidate.shape) changed = true;
                 item.shape = candidate.shape;
+                item.customStyled = true;
+            }
+            if (candidate.curtainState === 'open' || candidate.curtainState === 'closed') {
+                if (item.curtainState !== candidate.curtainState) changed = true;
+                item.curtainState = candidate.curtainState;
                 item.customStyled = true;
             }
             if (candidate.queueId !== undefined && Number.isFinite(Number(candidate.queueId))) {
@@ -3561,6 +4139,7 @@ function hlGetCurrentLayoutPayload(room) {
         if (item.shape && (item.customStyled || item.shape !== 'rect')) entry.shape = item.shape;
         if (item.customStyled && item.baseW) entry.baseW = item.baseW;
         if (item.customStyled && item.baseH) entry.baseH = item.baseH;
+        if (item.curtainState === 'open' || item.curtainState === 'closed') entry.curtainState = item.curtainState;
         if (item.queueId !== undefined) entry.queueId = Number(item.queueId) || 0;
         payload[item.id] = entry;
     });
@@ -3601,11 +4180,23 @@ const ITEM_TYPE_SEARCH_SYNONYMS = {
     router: ['роутер', 'маршрутизатор', 'router'],
     radiator: ['батарея', 'радиатор', 'radiator'],
     window: ['окно', 'вікно', 'window'],
-    conditioner: ['кондиционер', 'кондей', 'conditioner']
+    conditioner: ['кондиционер', 'кондей', 'conditioner'],
+    dresser: ['комод', 'тумба', 'dresser', 'chest'],
+    sink: ['умывальник', 'раковина', 'рукомойник', 'sink', 'washbasin']
 };
 
 function hlGetRoomQuadBounds(room, targetRoomObj, houseRecord) {
-    if (!room || !targetRoomObj) return null;
+    if (!targetRoomObj) return null;
+    if (room && Array.isArray(room.flexibleRooms) && room.flexibleRooms.length > 0) {
+        const f = room.flexibleRooms.find(r => r && (r.id === targetRoomObj.id || String(r.name || '').toLowerCase() === String(targetRoomObj.name || '').toLowerCase()));
+        if (f) {
+            return { minCol: f.col, maxCol: f.col + f.w - 1, minRow: f.row, maxRow: f.row + f.h - 1 };
+        }
+    }
+    if (Number.isInteger(targetRoomObj.col) && Number.isInteger(targetRoomObj.row) && Number(targetRoomObj.w) > 0 && Number(targetRoomObj.h) > 0) {
+        return { minCol: targetRoomObj.col, maxCol: targetRoomObj.col + targetRoomObj.w - 1, minRow: targetRoomObj.row, maxRow: targetRoomObj.row + targetRoomObj.h - 1 };
+    }
+    if (!room) return null;
     if (room.dynamicRooms && Array.isArray(room.dynamicRooms)) {
         const idx = room.dynamicRooms.findIndex(r => r && (r.id === targetRoomObj.id || String(r.name || '').toLowerCase() === String(targetRoomObj.name || '').toLowerCase()));
         if (idx === -1) return null;
@@ -3763,7 +4354,7 @@ function parseMakeSizeArgs(rawArgs) {
             left = inlineEq[1].trim();
             sizeRaw = inlineEq[2].trim();
         } else {
-            const tailSize = str.match(/^(.*?)\s+([1-8]\s*[*xх×]\s*[1-8])\s*$/i);
+            const tailSize = str.match(/^(.*?)\s+((?:[1-9]|1[0-6])\s*[*xх×]\s*(?:[1-9]|1[0-6]))\s*$/i);
             if (tailSize) {
                 left = tailSize[1].trim();
                 sizeRaw = tailSize[2].trim();
@@ -3907,6 +4498,8 @@ function hlLoadHeadlessHouseRoom(user, houseRecord) {
                 label: spec.label,
                 color: spec.color || null,
                 shape: spec.shape || 'rect',
+                doors: spec.doors || undefined,
+                curtainState: spec.curtainState || undefined,
                 baseW: spec.w,
                 baseH: spec.h,
                 w: spec.w,
@@ -3933,6 +4526,7 @@ function hlLoadHeadlessHouseRoom(user, houseRecord) {
             label: t.label || t.name,
             color: t.color || null,
             shape: t.shape || 'rect',
+            curtainState: t.curtainState || undefined,
             queueId: Number(t.queueId) || 0,
             baseW: bw,
             baseH: bh,
@@ -3945,17 +4539,19 @@ function hlLoadHeadlessHouseRoom(user, houseRecord) {
         });
     });
 
+    const flexRooms = hlGetFlexibleRoomsForHouse(houseRecord, blueprint);
     const room = {
         id: roomId,
         storageKey: scopedStorageKey,
         tsKey: scopedTsKey,
         quadrants: blueprint ? blueprint.quadrants : (Array.isArray(houseRecord.rooms) && houseRecord.rooms.length > 0),
         quadrantLayout: hlResolveQuadrantLayout(houseRecord.quadrantLayout || (blueprint && blueprint.quadrantLayout)),
+        flexibleRooms: flexRooms,
         dynamicRooms: !houseRecord.builtin && Array.isArray(houseRecord.rooms) ? houseRecord.rooms : null,
-        colsPerSide: blueprint ? blueprint.colsPerSide : geom.colsPerSide,
-        rowsPerSide: blueprint ? blueprint.rowsPerSide : geom.rowsPerSide,
-        gridW: blueprint ? blueprint.gridW : geom.gridW,
-        gridH: blueprint ? blueprint.gridH : geom.gridH,
+        colsPerSide: geom.colsPerSide || (blueprint ? blueprint.colsPerSide : 2),
+        rowsPerSide: geom.rowsPerSide || (blueprint ? blueprint.rowsPerSide : 2),
+        gridW: geom.gridW || (blueprint ? blueprint.gridW : 16),
+        gridH: geom.gridH || (blueprint ? blueprint.gridH : 16),
         items
     };
     items.forEach(it => { it.room = room; });
@@ -4019,6 +4615,11 @@ async function hlPersistRoomLayout(user, houseRecord, room, options = {}) {
 window.HouseLayoutEngine = {
     DOOR_WIDTH_TILES: HOUSE_DOOR_WIDTH_TILES,
     BUILTIN_HOUSE_BLUEPRINTS,
+    getFlexibleRoomsForHouse: hlGetFlexibleRoomsForHouse,
+    doRoomRectsOverlap: hlDoRoomRectsOverlap,
+    findFreeRoomRect: hlFindFreeRoomRect,
+    getTouchingRoomDoors: hlGetTouchingRoomDoors,
+    getRoomQuadBounds: hlGetRoomQuadBounds,
     normalizeRotationDeg: hlNormalizeRotationDeg,
     getRotatedDimensions: hlGetRotatedDimensions,
     rectanglesOverlap: hlRectanglesOverlap,
@@ -6670,7 +7271,7 @@ if (typeof window !== 'undefined') {
     const BG_ENABLED_KEY = 'terminal_bg_mode_enabled';
     const BG_DISMISSED_KEY = 'terminal_bg_prompt_dismissed';
     const BG_WAKELOCK_PREF_KEY = 'terminal_bg_wakelock_pref';
-    const BG_SW_URL = '/service-worker.js?v=20261127_1';
+    const BG_SW_URL = '/service-worker.js?v=20261128_1';
 
     let deferredInstallPrompt = null;
     let activeWakeLock = null;

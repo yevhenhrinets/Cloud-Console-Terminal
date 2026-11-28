@@ -63,7 +63,8 @@
 
             activeMissions.forEach((m, idx) => {
                 const pos = m.position || (idx + 1);
-                text += `[#${pos}] ⏳ ${m.title}\n    Создано: ${m.created_display || m.created_at}\n`;
+                const dailyTag = m.is_daily ? ' 🔁 [Ежедневное]' : '';
+                text += `[#${pos}] ⏳ ${m.title}${dailyTag}\n    Создано: ${m.created_display || m.created_at}\n`;
             });
 
             text += `-----------------------------------------\n`;
@@ -111,31 +112,50 @@
         }
     });
 
-    // 2. Прямая команда Add mission (строго в 2 этапа)
+    // 2. Прямая команда Add mission (пошагово или 1 строка, с поддержкой daily/ежедневное)
     CommandRegistry.register({
-        names: ['add mission', 'добавить задание', 'додати завдання', 'добавить поручение', 'додати доручення', 'add task mission'],
-        description: 'Добавление поручения в список дел (строго в 2 этапа)',
+        names: ['add mission', 'add daily mission', 'добавить задание', 'додати завдання', 'добавить поручение', 'додати доручення', 'add task mission'],
+        description: 'Добавление поручения в список дел (обычное или ежедневное с daily)',
         category: '📋 Задания',
-        usage: 'add mission -> <текст>',
+        usage: 'add mission -> <текст> [daily]',
         handler: async (parameters, options = {}) => {
             if (!window.MissionsStore) {
                 return { response: '❌ Ошибка: модуль MissionsStore не загружен.', style: 'output-error' };
             }
 
-            const cleanText = (parameters && parameters.raw_args ? String(parameters.raw_args) : (parameters && Array.isArray(parameters.args) ? parameters.args.join(' ') : '')).trim();
+            let rawInput = (parameters && parameters.raw_args ? String(parameters.raw_args) : (parameters && Array.isArray(parameters.args) ? parameters.args.join(' ') : '')).trim();
             const prefix = (parameters && parameters.matchedCmd) ? parameters.matchedCmd : 'add mission';
+            let isDaily = prefix.toLowerCase().includes('daily');
 
-            if (cleanText && !(options && options.fromTwoStepBar)) {
+            if (rawInput && !(options && options.fromTwoStepBar)) {
                 return rejectInlineParamsError(prefix, 'Развесить стирку');
             }
 
-            if (!cleanText) {
+            if (!rawInput) {
                 return {
-                    response: '📋 Режим создания поручения активирован. Введите текст поручения и нажмите Enter (или ✕ для отмены).',
+                    response: '📋 Режим создания поручения активирован. Введите текст поручения (добавьте `daily` в конце для ежедневного) и нажмите Enter (или ✕ для отмены).',
                     style: 'output-info',
                     commandPrefix: prefix,
                     inputValue: '',
-                    inputPlaceholder: 'Введите текст нового поручения...'
+                    inputPlaceholder: 'Введите текст поручения (или добавьте daily в конце)...'
+                };
+            }
+
+            const dailySuffixRe = /\s+(?:daily|ежедневное|ежедневно|щоденне)\s*$/i;
+            const dailyPrefixRe = /^(?:daily|ежедневное|ежедневно|щоденне)\s+/i;
+            if (dailySuffixRe.test(rawInput)) {
+                isDaily = true;
+                rawInput = rawInput.replace(dailySuffixRe, '').trim();
+            } else if (dailyPrefixRe.test(rawInput)) {
+                isDaily = true;
+                rawInput = rawInput.replace(dailyPrefixRe, '').trim();
+            }
+
+            const cleanText = rawInput.trim();
+            if (!cleanText) {
+                return {
+                    response: '❌ Укажите текст поручения.',
+                    style: 'output-error'
                 };
             }
 
@@ -143,12 +163,13 @@
             const userId = currentUser ? currentUser.id : 'guest';
 
             try {
-                const newMission = await window.MissionsStore.addMission(cleanText, userId);
+                const newMission = await window.MissionsStore.addMission(cleanText, userId, 'end', isDaily);
                 const offlineHint = (typeof navigator !== 'undefined' && navigator.onLine === false)
                     ? '\n📡 Офлайн-режим: поручение сохранено локально и отправится в базу при появлении сети.'
                     : '';
+                const dailyNote = newMission.is_daily ? '\n🔁 Тип: Ежедневное (в конце активного списка, обновление в 00:00)' : '';
                 return {
-                    response: `🟢 Поручение успешно создано!\n📋 [#${newMission.position}] "${newMission.title}"\n⏱️ Время фиксации: ${newMission.created_display}${offlineHint}\n🔗 Открыть страницу заданий: /missions.html`,
+                    response: `🟢 Поручение успешно создано!\n📋 [#${newMission.position}] "${newMission.title}"${dailyNote}\n⏱️ Время фиксации: ${newMission.created_display}${offlineHint}\n🔗 Открыть страницу заданий: /missions.html`,
                     style: 'output-success',
                     editedEntity: 'mission',
                     undoAction: newMission && newMission.id ? {

@@ -6,17 +6,17 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>Cloud Terminal — Дом 1 (16×16: 4 квадрата 8×8)</title>
+    <title>Cloud Terminal — Дом 1 (17×12: 5 комнат)</title>
 
-    <link rel="stylesheet" href="/house.css?v=20261127_1">
+    <link rel="stylesheet" href="/house.css?v=20261128_1">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="/api.js?v=20261127_1"></script>
-    <script src="/localization.js?v=20261127_1"></script>
-    <script src="/registry.js?v=20261127_1"></script>
-    <script src="/helpers.js?v=20261127_1"></script>
-    <script src="/commands/houses.js?v=20261127_1"></script>
-    <script src="/commands/cancel.js?v=20261127_1"></script>
-    <script src="/commands.js?v=20261127_1"></script>
+    <script src="/api.js?v=20261128_1"></script>
+    <script src="/localization.js?v=20261128_1"></script>
+    <script src="/registry.js?v=20261128_1"></script>
+    <script src="/helpers.js?v=20261128_1"></script>
+    <script src="/commands/houses.js?v=20261128_1"></script>
+    <script src="/commands/cancel.js?v=20261128_1"></script>
+    <script src="/commands.js?v=20261128_1"></script>
 </head>
 <body>
 
@@ -30,8 +30,9 @@
         <span class="top-nav-sep"></span>
         <button type="button" onclick="jumpToQuadrant('kitchen')">🍳 Кухня</button>
         <button type="button" onclick="jumpToQuadrant('hall')">🛋️ Зал</button>
-        <button type="button" onclick="jumpToQuadrant('room')">🛏️ Комната</button>
-        <button type="button" onclick="jumpToQuadrant('corridor')">🚶 Коридор</button>
+        <button type="button" onclick="jumpToQuadrant('room')">🛏️ Спальня</button>
+        <button type="button" onclick="jumpToQuadrant('corridor')">🚪 Коридор</button>
+        <button type="button" onclick="jumpToQuadrant('bathroom')">🚿 Ванная</button>
         <span class="top-nav-sep"></span>
         <span id="global-auth-profile" class="auth-profile-badge is-guest" data-global-auth-profile>🔴 Не авторизован</span>
     </nav>
@@ -39,9 +40,9 @@
     <div class="house-viewport" id="house-viewport">
         <div class="house-world" id="house-world">
 
-            <!-- ЕДИНЫЙ КВАДРАТ ДОМ 1 (16×16 = 4 подквадрата 8×8) -->
+            <!-- ДОМ 1 (17×12: Кухня 8×6, Зал 9×6, Спальня 7×6, Коридор 6×4, Ванная 4×5) -->
             <section class="room-section" id="section-house1">
-                <div class="room-label">🏠 Дом 1 — Единый квадрат 16×16 (4 × 8×8)</div>
+                <div class="room-label">🏠 Дом 1 — 17×12 (5 комнат)</div>
                 <div class="room-board" id="board-house1">
                     <div class="drag-grid-overlay"></div>
                     <div class="drag-target-box"></div>
@@ -90,8 +91,8 @@
                         </svg>
                     </a>
 
-                    <!-- Зелёный столик: 2×1 (без тени, в стиле столика Дома 2) -->
-                    <div class="room-item" data-id="table" data-w="2" data-h="1" data-col="0" data-row="5" title="Зелёный столик (2×1 — удерживайте 0.7с для действий и перемещения)">
+                    <!-- Зелёный столик: 2×1 -->
+                    <div class="room-item" data-id="table" data-w="2" data-h="1" data-col="0" data-row="4" title="Зелёный столик (2×1 — удерживайте 0.7с для действий и перемещения)">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="16 144 480 280" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Зелёный столик" class="appliance-object">
                             <rect x="108" y="218" width="28" height="176" rx="6" fill="#15803D"/>
                             <rect x="376" y="218" width="28" height="176" rx="6" fill="#15803D"/>
@@ -104,7 +105,7 @@
                     </div>
 
                     <!-- Копия столика на кухне (коричневый): 2×1 -->
-                    <div class="room-item" data-id="table_brown" data-w="2" data-h="1" data-col="0" data-row="6" title="Коричневый столик (2×1 — удерживайте 0.7с для действий и перемещения)">
+                    <div class="room-item" data-id="table_brown" data-w="2" data-h="1" data-col="2" data-row="4" title="Коричневый столик (2×1 — удерживайте 0.7с для действий и перемещения)">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="16 144 480 280" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Коричневый столик" class="appliance-object">
                             <rect x="108" y="218" width="28" height="176" rx="6" fill="#78350F"/>
                             <rect x="376" y="218" width="28" height="176" rx="6" fill="#78350F"/>
@@ -117,7 +118,7 @@
                     </div>
 
                     <!-- Мультиварка: 1×1 -->
-                    <a href="/dashboard.html?queue=8" draggable="false" class="room-item" data-id="multicooker" data-w="1" data-h="1" data-col="3" data-row="5" title="Мультиварка (1×1 — удерживайте 0.75с для перемещения)" onclick="return onApplianceClick(event, '/dashboard.html?queue=8', 'select Мультиварка 8', 'Выбрана постройка Мультиварка (ID: 8)')">
+                    <a href="/dashboard.html?queue=8" draggable="false" class="room-item" data-id="multicooker" data-w="1" data-h="1" data-col="4" data-row="4" title="Мультиварка (1×1 — удерживайте 0.75с для перемещения)" onclick="return onApplianceClick(event, '/dashboard.html?queue=8', 'select Мультиварка 8', 'Выбрана постройка Мультиварка (ID: 8)')">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="72 64 368 388" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Мультиварка" class="appliance-object">
                             <rect x="140" y="420" width="40" height="16" rx="6" fill="#111827"/>
                             <rect x="332" y="420" width="40" height="16" rx="6" fill="#111827"/>
@@ -152,7 +153,7 @@
                     </a>
 
                     <!-- Роутер: 1×1 -->
-                    <a href="/dashboard.html?queue=10" draggable="false" class="room-item" data-id="router" data-w="1" data-h="1" data-col="14" data-row="0" title="Роутер (1×1 — удерживайте 0.75с для перемещения)" onclick="return onApplianceClick(event, '/dashboard.html?queue=10', 'select Роутер 10', 'Выбрана постройка Роутер (ID: 10)')">
+                    <a href="/dashboard.html?queue=10" draggable="false" class="room-item" data-id="router" data-w="1" data-h="1" data-col="15" data-row="0" title="Роутер (1×1 — удерживайте 0.75с для перемещения)" onclick="return onApplianceClick(event, '/dashboard.html?queue=10', 'select Роутер 10', 'Выбрана постройка Роутер (ID: 10)')">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="64 60 384 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Роутер" class="appliance-object">
                             <path d="M144 224L96 96" fill="none" stroke="#1e293b" stroke-width="16" stroke-linecap="round"/>
                             <path d="M368 224l48-128" fill="none" stroke="#1e293b" stroke-width="16" stroke-linecap="round"/>
@@ -167,7 +168,7 @@
                     </a>
 
                     <!-- Коричневый столик в зале: 2×1 (без тени) -->
-                    <div class="room-item" data-id="hall_table" data-w="2" data-h="1" data-col="9" data-row="3" title="Коричневый столик в зале (2×1 — удерживайте 0.7с для действий и перемещения)">
+                    <div class="room-item" data-id="hall_table" data-w="2" data-h="1" data-col="9" data-row="2" title="Коричневый столик в зале (2×1 — удерживайте 0.7с для действий и перемещения)">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="16 144 480 280" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Коричневый столик в зале" class="appliance-object">
                             <rect x="108" y="218" width="28" height="176" rx="6" fill="#78350F"/>
                             <rect x="376" y="218" width="28" height="176" rx="6" fill="#78350F"/>
@@ -180,7 +181,7 @@
                     </div>
 
                     <!-- Первое кресло: 2×2 -->
-                    <a href="/dashboard.html?queue=4" draggable="false" class="room-item" data-id="armchair" data-w="2" data-h="2" data-col="13" data-row="3" title="Кресло (2×2 — удерживайте 0.75с для перемещения)" onclick="return onApplianceClick(event, '/dashboard.html?queue=4', 'select Кресло 4', 'Выбрана постройка Кресло (ID: 4)')">
+                    <a href="/dashboard.html?queue=4" draggable="false" class="room-item" data-id="armchair" data-w="2" data-h="2" data-col="15" data-row="2" title="Кресло (2×2 — удерживайте 0.75с для перемещения)" onclick="return onApplianceClick(event, '/dashboard.html?queue=4', 'select Кресло 4', 'Выбрана постройка Кресло (ID: 4)')">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="64 96 384 384" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Кресло" class="appliance-object">
                             <g transform="rotate(90 256 288)">
                                 <rect x="112" y="416" width="32" height="48" rx="8" fill="#1e293b"/>
@@ -195,7 +196,7 @@
                     </a>
 
                     <!-- Широкий диван (5×2) -->
-                    <div class="room-item" data-id="sofa" data-w="5" data-h="2" data-col="8" data-row="6" title="Диван (5×2 — удерживайте 0.75с для перемещения)">
+                    <div class="room-item" data-id="sofa" data-w="5" data-h="2" data-col="8" data-row="4" title="Диван (5×2 — удерживайте 0.75с для перемещения)">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 112 920 376" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Диван" class="appliance-object">
                             <g transform="rotate(180 460 300)">
                                 <rect x="96" y="416" width="40" height="48" rx="8" fill="#1e293b"/>
@@ -212,7 +213,7 @@
                     </div>
 
                     <!-- Второе кресло справа от дивана: 2×2 -->
-                    <a href="/dashboard.html?queue=4" draggable="false" class="room-item" data-id="armchair2" data-w="2" data-h="2" data-col="13" data-row="6" title="Кресло справа (2×2 — удерживайте 0.75с для перемещения)" onclick="return onApplianceClick(event, '/dashboard.html?queue=4', 'select Кресло 4', 'Выбрана постройка Кресло (ID: 4)')">
+                    <a href="/dashboard.html?queue=4" draggable="false" class="room-item" data-id="armchair2" data-w="2" data-h="2" data-col="14" data-row="4" title="Кресло справа (2×2 — удерживайте 0.75с для перемещения)" onclick="return onApplianceClick(event, '/dashboard.html?queue=4', 'select Кресло 4', 'Выбрана постройка Кресло (ID: 4)')">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="64 96 384 384" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Кресло" class="appliance-object">
                             <g transform="rotate(90 256 288)">
                                 <rect x="112" y="416" width="32" height="48" rx="8" fill="#1e293b"/>
@@ -225,6 +226,58 @@
                             </g>
                         </svg>
                     </a>
+
+                    <!-- СПАЛЬНЯ (col 0..6, row 6..11) -->
+                    <!-- Трёхдверный шкаф (3×2) -->
+                    <div class="room-item" data-id="closet1" data-thing-type="closet" data-doors="3" data-w="3" data-h="2" data-col="0" data-row="6" title="Шкаф (3 двери, 3×2 — удерживайте 0.7с для действий и перемещения)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="24 48 464 416" preserveAspectRatio="none" role="img" aria-label="Шкаф (3 двери)" class="appliance-object">
+                            <rect x="40" y="64" width="432" height="384" rx="16" fill="#cbd5e1" stroke="#1e293b" stroke-width="12"/>
+                            <rect x="56" y="80" width="400" height="352" rx="10" fill="#94a3b8" opacity="0.22"/>
+                            <line x1="184" y1="64" x2="184" y2="448" stroke="#1e293b" stroke-width="10"/>
+                            <line x1="328" y1="64" x2="328" y2="448" stroke="#1e293b" stroke-width="10"/>
+                            <rect x="148" y="220" width="12" height="72" rx="6" fill="#1e293b"/>
+                            <rect x="250" y="220" width="12" height="72" rx="6" fill="#1e293b"/>
+                            <rect x="352" y="220" width="12" height="72" rx="6" fill="#1e293b"/>
+                        </svg>
+                    </div>
+
+                    <!-- Кровать (2×4) -->
+                    <div class="room-item" data-id="bed1" data-thing-type="bed" data-w="2" data-h="4" data-col="5" data-row="6" title="Кровать (2×4 — удерживайте 0.7с для действий и перемещения)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="24 12 336 672" preserveAspectRatio="none" role="img" aria-label="Кровать" class="appliance-object">
+                            <rect x="44" y="26" width="296" height="58" rx="16" fill="#334155" stroke="#1e293b" stroke-width="12"/>
+                            <rect x="52" y="68" width="280" height="584" rx="22" fill="#cbd5e1" stroke="#1e293b" stroke-width="12"/>
+                            <rect x="74" y="92" width="236" height="536" rx="16" fill="#f8fafc" stroke="#1e293b" stroke-width="10"/>
+                            <rect x="92" y="114" width="92" height="86" rx="14" fill="#e2e8f0" stroke="#1e293b" stroke-width="8"/>
+                            <rect x="200" y="114" width="92" height="86" rx="14" fill="#e2e8f0" stroke="#1e293b" stroke-width="8"/>
+                            <path d="M74 242h236v370a16 16 0 0 1-16 16H90a16 16 0 0 1-16-16V242z" fill="#0284c7" opacity="0.32" stroke="#1e293b" stroke-width="10"/>
+                            <rect x="74" y="232" width="236" height="32" rx="8" fill="#bae6fd" opacity="0.75" stroke="#1e293b" stroke-width="8"/>
+                        </svg>
+                    </div>
+
+                    <!-- Комод (2×1) -->
+                    <div class="room-item" data-id="dresser1" data-thing-type="dresser" data-w="2" data-h="1" data-col="0" data-row="10" title="Комод (2×1 — удерживайте 0.7с для действий и перемещения)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="16 120 480 272" preserveAspectRatio="none" role="img" aria-label="Комод" class="appliance-object">
+                            <rect x="44" y="136" width="424" height="240" rx="18" fill="#B45309" stroke="#451A03" stroke-width="12"/>
+                            <rect x="68" y="156" width="376" height="48" rx="10" fill="#D97706" opacity="0.55"/>
+                            <rect x="76" y="224" width="170" height="124" rx="10" fill="#92400E" stroke="#451A03" stroke-width="8"/>
+                            <rect x="266" y="224" width="170" height="124" rx="10" fill="#92400E" stroke="#451A03" stroke-width="8"/>
+                            <rect x="136" y="274" width="50" height="14" rx="7" fill="#f8fafc"/>
+                            <rect x="326" y="274" width="50" height="14" rx="7" fill="#f8fafc"/>
+                        </svg>
+                    </div>
+
+                    <!-- ВАННАЯ (col 13..16, row 7..11) -->
+                    <!-- Умывальник (1×1) -->
+                    <div class="room-item" data-id="sink1" data-thing-type="sink" data-w="1" data-h="1" data-col="15" data-row="8" title="Умывальник (1×1 — удерживайте 0.7с для действий и перемещения)">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="48 48 416 416" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Умывальник" class="appliance-object">
+                            <rect x="76" y="80" width="360" height="340" rx="44" fill="#f8fafc" stroke="#334155" stroke-width="14"/>
+                            <rect x="108" y="156" width="296" height="224" rx="64" fill="#e0f2fe" stroke="#cbd5e1" stroke-width="12"/>
+                            <circle cx="256" cy="272" r="24" fill="#475569" stroke="#334155" stroke-width="6"/>
+                            <rect x="238" y="102" width="36" height="64" rx="14" fill="#94a3b8" stroke="#334155" stroke-width="8"/>
+                            <circle cx="194" cy="126" r="16" fill="#ef4444" stroke="#334155" stroke-width="6"/>
+                            <circle cx="318" cy="126" r="16" fill="#38bdf8" stroke="#334155" stroke-width="6"/>
+                        </svg>
+                    </div>
                 </div>
             </section>
 
@@ -238,7 +291,7 @@
         ownerRole: 'root',
         ownerEmails: ['yevhenhrinets@gmail.com', 'e.grinec@gmail.com'],
         navCmd: 'go to home 1',
-        navDesc: 'Переход в Дом 1 (16×16: 4 квадрата 8×8)',
+        navDesc: 'Переход в Дом 1 (17×12: 5 комнат)',
         rooms: [
             {
                 id: 'house1_square',
@@ -246,42 +299,37 @@
                 storageKey: 'room_layout_house1_square_v1',
                 tsKey: 'room_layout_house1_square_v1_ts',
                 quadrants: true,
-                gridW: 16,
-                gridH: 16,
-                legacyRooms: [
-                    {
-                        id: 'kitchen',
-                        offsetCol: 0,
-                        offsetRow: 0,
-                        storageKey: 'room_layout_kitchen_v3',
-                        tsKey: 'room_layout_kitchen_v3_ts'
-                    },
-                    {
-                        id: 'hall',
-                        offsetCol: 8,
-                        offsetRow: 0,
-                        storageKey: 'room_layout_hall_v3',
-                        tsKey: 'room_layout_hall_v3_ts'
-                    }
+                gridW: 17,
+                gridH: 12,
+                flexibleRooms: [
+                    { id: 'kitchen', name: 'Кухня', slotIndex: 0, col: 0, row: 0, w: 8, h: 6, tagIcon: '🍳' },
+                    { id: 'hall', name: 'Зал', slotIndex: 1, col: 8, row: 0, w: 9, h: 6, tagIcon: '🛋️' },
+                    { id: 'room', name: 'Спальня', slotIndex: 2, col: 0, row: 6, w: 7, h: 6, tagIcon: '🛏️' },
+                    { id: 'corridor', name: 'Коридор', slotIndex: 3, col: 7, row: 7, w: 6, h: 4, tagIcon: '🚪' },
+                    { id: 'bathroom', name: 'Ванная', slotIndex: 4, col: 13, row: 7, w: 4, h: 5, tagIcon: '🚿' }
                 ],
                 defaults: {
                     washer: { col: 0, row: 0 },
                     stove: { col: 5, row: 0 },
-                    table: { col: 0, row: 5 },
-                    table_brown: { col: 0, row: 6 },
-                    multicooker: { col: 3, row: 5 },
+                    table: { col: 0, row: 4 },
+                    table_brown: { col: 2, row: 4 },
+                    multicooker: { col: 4, row: 4 },
                     tv: { col: 9, row: 0 },
-                    router: { col: 14, row: 0 },
-                    hall_table: { col: 9, row: 3 },
-                    armchair: { col: 13, row: 3 },
-                    sofa: { col: 8, row: 6 },
-                    armchair2: { col: 13, row: 6 }
+                    router: { col: 15, row: 0 },
+                    hall_table: { col: 9, row: 2 },
+                    armchair: { col: 15, row: 2 },
+                    sofa: { col: 8, row: 4 },
+                    armchair2: { col: 14, row: 4 },
+                    closet1: { col: 0, row: 6 },
+                    bed1: { col: 5, row: 6 },
+                    dresser1: { col: 0, row: 10 },
+                    sink1: { col: 15, row: 8 }
                 }
             }
         ]
     };
 </script>
-<script src="/house-engine.js?v=20261127_1"></script>
+<script src="/house-engine.js?v=20261128_1"></script>
 
 </body>
 </html>

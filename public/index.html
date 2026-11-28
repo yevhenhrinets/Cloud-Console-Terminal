@@ -10,7 +10,7 @@
     
     <title>Cloud Terminal</title>
     
-    <link rel="manifest" href="/manifest.json?v=20261127_1">
+    <link rel="manifest" href="/manifest.json?v=20261128_1">
     <meta name="theme-color" content="#0f172a">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,54 +19,54 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     
-    <link rel="stylesheet" href="/style.css?v=20261127_1">
+    <link rel="stylesheet" href="/style.css?v=20261128_1">
 
     <!-- 1. Библиотеки Supabase и JSZip для локального хранилища и ZIP-экспорта -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="/local-fs.js?v=20261127_1"></script>
+    <script src="/local-fs.js?v=20261128_1"></script>
     <!-- 2. Ключи -->
-    <script src="/api.js?v=20261127_1"></script>
+    <script src="/api.js?v=20261128_1"></script>
     <!-- 3. Ядро и утилиты -->
-    <script src="/registry.js?v=20261127_1"></script>
-    <script src="/helpers.js?v=20261127_1"></script>
-    <script src="/localization.js?v=20261127_1"></script>
-    <script src="/missions-store.js?v=20261127_1"></script>
+    <script src="/registry.js?v=20261128_1"></script>
+    <script src="/helpers.js?v=20261128_1"></script>
+    <script src="/localization.js?v=20261128_1"></script>
+    <script src="/missions-store.js?v=20261128_1"></script>
     
     <!-- 4. Плагины команд (добавлен суффикс версии для принудительного сброса кэша) -->
-    <script src="/commands-actions.js?v=20261127_1"></script>
-    <script src="/commands/system.js?v=20261127_1"></script>
-    <script src="/commands/timers.js?v=20261127_1"></script>
-    <script src="/commands/inventory.js?v=20261127_1"></script>
-    <script src="/commands/add.js?v=20261127_1"></script>
-    <script src="/commands/missions.js?v=20261127_1"></script>
-    <script src="/commands/history.js?v=20261127_1"></script>
-    <script src="/commands/show.js?v=20261127_1"></script>
-    <script src="/commands/read.js?v=20261127_1"></script>
-    <script src="/commands/edit.js?v=20261127_1"></script>
-    <script src="/commands/del.js?v=20261127_1"></script>
-    <script src="/commands/pin.js?v=20261127_1"></script>
-    <script src="/commands/unpin.js?v=20261127_1"></script>
-    <script src="/commands/auth.js?v=20261127_1"></script>
-    <script src="/commands/lang.js?v=20261127_1"></script>
-    <script src="/commands/trash_notes.js?v=20261127_1"></script>
-    <script src="/commands/trash_history.js?v=20261127_1"></script>
-    <script src="/commands/restore.js?v=20261127_1"></script>
-    <script src="/commands/note_history.js?v=20261127_1"></script>
-    <script src="/commands/go_to.js?v=20261127_1"></script>
-    <script src="/commands/building.js?v=20261127_1"></script>
-    <script src="/commands/task.js?v=20261127_1"></script>
-    <script src="/commands/theme.js?v=20261127_1"></script>
-    <script src="/commands/fs.js?v=20261127_1"></script>
-    <script src="/commands/support.js?v=20261127_1"></script>
-    <script src="/commands/aliases.js?v=20261127_1"></script>
-    <script src="/commands/houses.js?v=20261127_1"></script>
-    <script src="/commands/cancel.js?v=20261127_1"></script>
+    <script src="/commands-actions.js?v=20261128_1"></script>
+    <script src="/commands/system.js?v=20261128_1"></script>
+    <script src="/commands/timers.js?v=20261128_1"></script>
+    <script src="/commands/inventory.js?v=20261128_1"></script>
+    <script src="/commands/add.js?v=20261128_1"></script>
+    <script src="/commands/missions.js?v=20261128_1"></script>
+    <script src="/commands/history.js?v=20261128_1"></script>
+    <script src="/commands/show.js?v=20261128_1"></script>
+    <script src="/commands/read.js?v=20261128_1"></script>
+    <script src="/commands/edit.js?v=20261128_1"></script>
+    <script src="/commands/del.js?v=20261128_1"></script>
+    <script src="/commands/pin.js?v=20261128_1"></script>
+    <script src="/commands/unpin.js?v=20261128_1"></script>
+    <script src="/commands/auth.js?v=20261128_1"></script>
+    <script src="/commands/lang.js?v=20261128_1"></script>
+    <script src="/commands/trash_notes.js?v=20261128_1"></script>
+    <script src="/commands/trash_history.js?v=20261128_1"></script>
+    <script src="/commands/restore.js?v=20261128_1"></script>
+    <script src="/commands/note_history.js?v=20261128_1"></script>
+    <script src="/commands/go_to.js?v=20261128_1"></script>
+    <script src="/commands/building.js?v=20261128_1"></script>
+    <script src="/commands/task.js?v=20261128_1"></script>
+    <script src="/commands/theme.js?v=20261128_1"></script>
+    <script src="/commands/fs.js?v=20261128_1"></script>
+    <script src="/commands/support.js?v=20261128_1"></script>
+    <script src="/commands/aliases.js?v=20261128_1"></script>
+    <script src="/commands/houses.js?v=20261128_1"></script>
+    <script src="/commands/cancel.js?v=20261128_1"></script>
     <script>if (window.CustomAliasesSync) window.CustomAliasesSync.applyStoredAliases();</script>
     
     <!-- 5. Справка и диспетчер должны подключаться ПОСЛЕ всех команд -->
-    <script src="/commands/help.js?v=20261127_1"></script>
-    <script src="/commands.js?v=20261127_1"></script>
+    <script src="/commands/help.js?v=20261128_1"></script>
+    <script src="/commands.js?v=20261128_1"></script>
 </head>
 <body>
     <div class="terminal-container">
@@ -201,7 +201,7 @@
 
             if (currentTerminalUser && !currentTerminalUser.isGuest) {
                 restoreConsoleHistory();
-                prompt.textContent = `${currentTerminalUser.email}:~$`;
+                prompt.textContent = `${currentTerminalUser.email}:`;
                 if (window.supabaseClient && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
                     updateLoginTimestamp(currentTerminalUser.id).catch(() => {});
                     if (typeof window.flushAllOfflineConsoleQueues === 'function') {
@@ -225,7 +225,7 @@
                     showLastPageContinueHint().catch(() => {});
                 }
             } else {
-                prompt.textContent = `user@cloud:~$`;
+                prompt.textContent = `user@cloud:`;
                 printOutput('👋 Хмарний термінал готовий до роботи (Демо-режим). Всі команди активні!', 'output-info');
                 printOutput('💡 Введіть: commands list, support, notes, login (для доступу до Дому 1–3 потрібна авторизація)', 'output-success');
                 restoreConsoleHistory();
@@ -243,7 +243,7 @@
                         if (freshUser) {
                             currentTerminalUser = freshUser;
                             restoreConsoleHistory();
-                            prompt.textContent = `${freshUser.email}:~$`;
+                            prompt.textContent = `${freshUser.email}:`;
                             if (typeof window.flushAllOfflineConsoleQueues === 'function') {
                                 window.flushAllOfflineConsoleQueues().then(() => {
                                     if (window.CustomAliasesSync) window.CustomAliasesSync.syncAndApply(freshUser).catch(() => {});
@@ -269,13 +269,13 @@
                         }
                         if (terminalOutput) terminalOutput.innerHTML = '';
                         localStorage.removeItem(STORAGE_HISTORY_KEY);
-                        prompt.textContent = `user@cloud:~$`;
+                        prompt.textContent = `user@cloud:`;
                         printOutput('👋 Вы вышли из аккаунта. Введите "login" или "switch account" для входа.', 'output-info', true);
                     }
                 });
             }
         } catch (err) {
-            prompt.textContent = currentTerminalUser && !currentTerminalUser.isGuest ? `${currentTerminalUser.email}:~$` : `user@cloud:~$`;
+            prompt.textContent = currentTerminalUser && !currentTerminalUser.isGuest ? `${currentTerminalUser.email}:` : `user@cloud:`;
             restoreConsoleHistory();
             printOutput('📡 Локальный режим активен (' + err.message + ')', 'output-info', false);
         }
@@ -398,7 +398,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let pendingSteps = [];
     let pendingStepLabel = '';
 
-    const PARSER_KEYWORD_CHIPS = new Set(['to room', 'to house', 'of house', 'with queue id', 'in room', 'equal', 'to']);
+    const PARSER_KEYWORD_CHIPS = new Set([
+        'to room', 'in room', 'in the room',
+        'to house', 'of house', 'in house',
+        'with queue id', 'with queue', 'to thing',
+        'with size', 'with name', 'in building', 'time',
+        'equal', 'at', 'to', 'thing'
+    ]);
 
     function renderActiveCmdChips() {
         const bar = document.getElementById('active-cmd-bar');
@@ -486,12 +492,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const remaining = pendingSteps.slice(0, cutIndex);
         const firstLower = String(remaining[0] || '').toLowerCase();
+        const lastRemLower = String(remaining[remaining.length - 1] || '').trim().toLowerCase();
         const isAliasFlow = firstLower.includes('alias') || firstLower.includes('алиас') || firstLower.includes('псевдоним');
         const isAddTaskFlow = ['add task', 'create task', 'task add', 'tasks add', 'добавить задачу', 'создать задачу', 'додати завдання', 'створити завдання'].includes(firstLower);
+        const isDelTaskFlow = ['del task', 'delete task', 'remove task', 'rm task', 'удалить задачу', 'видалити завдання'].includes(firstLower);
         const isAddThingFlow = /^(?:add|create)\s+(?:(?:a|an|the)\s+)?thing$/.test(firstLower);
+        const isAddLinkFlow = /^add\s+link$/.test(firstLower);
         const isAddRoomFlow = /^(?:add|create)\s+(?:(?:a|an|the)\s+)?room$/.test(firstLower);
-        const isMakeSizeFlow = /^make\s+(?:(?:the|a)\s+)?size/.test(firstLower);
-        const isRenameHouseFlow = /^rename\s+(?:(?:the|a)\s+)?house$/.test(firstLower);
+        const isMoveRoomFlow = /^move\s+(?:(?:the|a)\s+)?room$/.test(firstLower);
+        const isMakeSizeRoomFlow = /^make\s+(?:(?:the|a)\s+)?size\s+of\s+room/.test(firstLower);
+        const isMakeSizeFlow = /^make\s+(?:(?:the|a)\s+)?size/.test(firstLower) && !isMakeSizeRoomFlow;
+        const isRenameHouseFlow = /^(?:rename|edit)\s+(?:(?:the|a)\s+)?(?:house|home)$/.test(firstLower);
+        const isRenameDirFlow = /^(?:rename|edit)\s+(?:(?:the|a)\s+)?(?:directory|folder)$/.test(firstLower);
 
         let nextLabel = '';
         let nextPlaceholder = `Введите значение для "${remaining[remaining.length - 1]}"...`;
@@ -499,28 +511,53 @@ document.addEventListener('DOMContentLoaded', () => {
             nextPlaceholder = 'Шаг 2/3: введите существующую команду...';
         } else if (isAddTaskFlow) {
             if (remaining.length === 1) {
-                nextLabel = 'building';
-                nextPlaceholder = 'building: название постройки (напр: Таблетки или Печь)...';
-            } else if (remaining.length === 2) {
-                nextLabel = 'task';
-                nextPlaceholder = 'task: название задачи (напр: Отнести на кухню)...';
+                nextLabel = 'with name';
+                nextPlaceholder = 'with name: название задачи (напр: Отнести на кухню)...';
+            } else if (remaining.length <= 3) {
+                nextLabel = 'in building';
+                nextPlaceholder = 'in building: название постройки (напр: Таблетки или Печь)...';
             } else {
                 nextLabel = 'time';
                 nextPlaceholder = 'time: длительность (напр: 45м, 10m, 1ч, 30с)...';
+            }
+        } else if (isDelTaskFlow) {
+            if (remaining.length === 1) {
+                nextLabel = 'with name';
+                nextPlaceholder = 'with name: название задачи (напр: Отнести на кухню)...';
+            } else {
+                nextLabel = 'in building';
+                nextPlaceholder = 'in building: название постройки (напр: Таблетки)...';
             }
         } else if (isAddThingFlow) {
             if (remaining.length === 1) {
                 nextLabel = 'thing';
                 nextPlaceholder = 'thing: название предмета (напр: Столик 2 или Холодильник)...';
-            } else if (remaining.length === 3) {
+            } else if (lastRemLower === 'with size') {
+                nextLabel = 'size';
+                nextPlaceholder = 'size: размер ШxВ (напр: 2x2)...';
+            } else if (lastRemLower === 'to room') {
                 nextLabel = 'room';
                 nextPlaceholder = 'room: комната (Кухня, Зал, Спальня, Коридор)...';
-            } else if (remaining.length === 5) {
+            } else if (lastRemLower === 'of house' || lastRemLower === 'to house') {
                 nextLabel = 'house';
                 nextPlaceholder = 'house: дом (Дом 1, Дом 2, Дом 3 или имя дома)...';
             } else {
                 nextLabel = 'queue id';
                 nextPlaceholder = 'queue id: ID очереди постройки (напр: 17) или "-"...';
+            }
+        } else if (isAddLinkFlow) {
+            if (remaining.length === 1) {
+                nextLabel = 'with queue';
+                nextPlaceholder = 'with queue: ID очереди (напр: 10)...';
+            } else if (lastRemLower === 'to thing') {
+                nextLabel = 'thing';
+                nextPlaceholder = 'thing: название предмета (напр: Диван)...';
+            } else if (lastRemLower === 'in room') {
+                nextLabel = 'room';
+                nextPlaceholder = 'room: название комнаты (напр: Зал)...';
+            } else {
+                nextLabel = 'house';
+                nextPlaceholder = 'house: название дома (напр: Чапаева)...';
             }
         } else if (isAddRoomFlow) {
             if (remaining.length === 1) {
@@ -530,19 +567,41 @@ document.addEventListener('DOMContentLoaded', () => {
                 nextLabel = 'house';
                 nextPlaceholder = 'house: дом (Дом 1, Дом 2, Дом 3 или имя дома)...';
             }
-        } else if (isMakeSizeFlow) {
+        } else if (isMoveRoomFlow) {
             if (remaining.length === 1) {
+                nextLabel = 'room';
+                nextPlaceholder = 'room: название комнаты...';
+            } else if (lastRemLower === 'of house') {
+                nextLabel = 'house';
+                nextPlaceholder = 'house: название дома...';
+            } else {
+                nextLabel = 'to';
+                nextPlaceholder = 'to: координаты col,row (напр: 7,7)...';
+            }
+        } else if (isMakeSizeRoomFlow) {
+            if (remaining.length === 1) {
+                nextLabel = 'room';
+                nextPlaceholder = 'room: название комнаты...';
+            } else if (lastRemLower === 'of house') {
+                nextLabel = 'house';
+                nextPlaceholder = 'house: название дома...';
+            } else {
+                nextLabel = 'equal';
+                nextPlaceholder = 'equal: размер WxH (напр: 8x6)...';
+            }
+        } else if (isMakeSizeFlow) {
+            if (remaining.length === 1 || lastRemLower === 'thing') {
                 nextLabel = 'thing';
-                nextPlaceholder = 'thing: название предмета (напр: Кровать 2)...';
-            } else if (remaining.length === 3) {
+                nextPlaceholder = 'thing: название предмета (напр: Шкаф или Кровать 2)...';
+            } else if (lastRemLower === 'in room') {
                 nextLabel = 'room';
                 nextPlaceholder = 'room: комната (напр: Спальня)...';
-            } else if (remaining.length === 5) {
+            } else if (lastRemLower === 'of house') {
                 nextLabel = 'house';
                 nextPlaceholder = 'house: дом (напр: Дом 2)...';
             } else {
                 nextLabel = 'size';
-                nextPlaceholder = 'size: размер ШxВ (напр: 1x2 или 2*2)...';
+                nextPlaceholder = 'size: размер ШxВ (напр: 1x2 или 2x2)...';
             }
         } else if (isRenameHouseFlow) {
             if (remaining.length === 1) {
@@ -551,6 +610,14 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 nextLabel = 'new name';
                 nextPlaceholder = 'new name: новое имя (напр: Чапаева)...';
+            }
+        } else if (isRenameDirFlow) {
+            if (remaining.length === 1) {
+                nextLabel = 'directory';
+                nextPlaceholder = 'directory: старое имя папки (напр: Папка 1)...';
+            } else {
+                nextLabel = 'new name';
+                nextPlaceholder = 'new name: новое имя папки (напр: Папка 2)...';
             }
         }
         setPendingSteps(remaining, '', nextPlaceholder, nextLabel);
@@ -713,22 +780,25 @@ function restoreConsoleHistory() {
         const UserIsAuthed = !!(userProfileData && !userProfileData.isGuest && userProfileData.email && userProfileData.id !== 'guest');
 
         if (UserIsAuthed) {
-            prompt.textContent = `${userProfileData.email}:~$`;
+            prompt.textContent = `${userProfileData.email}:`;
         } else {
-            prompt.textContent = `user@cloud:~$`;
+            prompt.textContent = `user@cloud:`;
         }
         if (typeof window.updateGlobalAuthBadge === 'function') {
             window.updateGlobalAuthBadge(userProfileData);
         }
 
         let echoLine = UserIsAuthed
-            ? `${userProfileData.email}:~$ ${rawText}`
-            : `user@cloud:~$ ${rawText}`;
+            ? `${userProfileData.email}: ${rawText}`
+            : `user@cloud: ${rawText}`;
         if (options && options.fromTwoStepBar) {
             const payloadText = String(options.stepPayload !== undefined ? options.stepPayload : rawText).trim();
+            const activeBaseCmd = (Array.isArray(options.pendingSteps) && options.pendingSteps[0])
+                ? String(options.pendingSteps[0]).trim()
+                : 'cmd';
             echoLine = options.stepLabel
-                ? `last command:~$ ${options.stepLabel}: ${payloadText}`
-                : `last command:~$ ${payloadText}`;
+                ? `[${activeBaseCmd}] ${options.stepLabel}: ${payloadText}`
+                : `[${activeBaseCmd}] ${payloadText}`;
         }
 
         const echoDiv = printOutput(echoLine, '', false);
@@ -742,7 +812,7 @@ function restoreConsoleHistory() {
         if (result.action === 'clear') {
             terminalOutput.innerHTML = '';
             localStorage.removeItem(STORAGE_HISTORY_KEY);
-            return;
+            return result;
         }
 
         const finalEchoLine = (result && result.stepEchoText) ? result.stepEchoText : echoLine;
@@ -757,14 +827,14 @@ function restoreConsoleHistory() {
             setPendingSteps(result.commandSteps, result.inputValue ?? '', result.inputPlaceholder || null, result.nextStepLabel || '');
             input.focus();
             input.setSelectionRange(input.value.length, input.value.length);
-            return;
+            return result;
         }
 
         if (result.commandPrefix) {
             setPendingCommand(result.commandPrefix, result.inputValue ?? '', result.inputPlaceholder || null, result.nextStepLabel || '');
             input.focus();
             input.setSelectionRange(input.value.length, input.value.length);
-            return;
+            return result;
         }
 
         if (result.inputValue !== null && result.inputValue !== undefined) {
@@ -775,7 +845,7 @@ function restoreConsoleHistory() {
             input.dispatchEvent(new Event('input'));
             input.focus();
             input.setSelectionRange(input.value.length, input.value.length);
-            return;
+            return result;
         }
 
         // Автоскролл до низу
@@ -804,6 +874,52 @@ function restoreConsoleHistory() {
                 await executeCommand('Show notes');
             }
         }
+        return result;
+    }
+
+    function splitCommandStages(raw) {
+        const str = String(raw || '');
+        const stages = [];
+        let current = '';
+        let quote = null;
+        for (let i = 0; i < str.length; i++) {
+            const ch = str[i];
+            if (quote) {
+                current += ch;
+                if (ch === quote && str[i - 1] !== '\\') {
+                    quote = null;
+                }
+            } else if (ch === '"' || ch === "'") {
+                quote = ch;
+                current += ch;
+            } else if (ch === ';') {
+                const trimmed = current.trim();
+                if (trimmed) stages.push(trimmed);
+                current = '';
+            } else {
+                current += ch;
+            }
+        }
+        const tail = current.trim();
+        if (tail) stages.push(tail);
+        return stages;
+    }
+
+    async function runPendingStage(payloadText) {
+        const stepsSnapshot = [...pendingSteps];
+        const stepLabelSnapshot = pendingStepLabel;
+        const baseCommand = stepsSnapshot[0];
+        const combinedCommand = stepsSnapshot.length === 1
+            ? `${baseCommand} ${payloadText}`
+            : `${baseCommand}: ${stepsSnapshot.slice(1).join(' ➔ ')} ➔ ${payloadText}`;
+
+        clearPendingCommand(true);
+        return await executeCommand(combinedCommand, {
+            fromTwoStepBar: true,
+            pendingSteps: stepsSnapshot,
+            stepPayload: payloadText,
+            stepLabel: stepLabelSnapshot
+        });
     }
 
     async function handleFormSubmit(e) {
@@ -811,26 +927,27 @@ function restoreConsoleHistory() {
         const rawText = input.value;
 
         if (pendingSteps && pendingSteps.length > 0) {
-            const payloadText = rawText.trim();
-            if (!payloadText) {
+            const stages = splitCommandStages(rawText);
+            if (stages.length === 0) {
                 const activeLabel = pendingSteps[pendingSteps.length - 1];
                 printOutput(`⚠️ Введите значение для "${activeLabel}" или нажмите ✕ для отмены.`, 'output-error', false);
                 return;
             }
-            const stepsSnapshot = [...pendingSteps];
-            const stepLabelSnapshot = pendingStepLabel;
-            const baseCommand = stepsSnapshot[0];
-            const combinedCommand = stepsSnapshot.length === 1
-                ? `${baseCommand} ${payloadText}`
-                : `${baseCommand}: ${stepsSnapshot.slice(1).join(' ➔ ')} ➔ ${payloadText}`;
-
-            clearPendingCommand(true);
-            await executeCommand(combinedCommand, {
-                fromTwoStepBar: true,
-                pendingSteps: stepsSnapshot,
-                stepPayload: payloadText,
-                stepLabel: stepLabelSnapshot
-            });
+            if (stages.length === 1) {
+                await runPendingStage(stages[0]);
+                return;
+            }
+            input.value = '';
+            localStorage.removeItem(STORAGE_DRAFT_KEY);
+            input.style.height = 'auto';
+            for (let i = 0; i < stages.length; i++) {
+                if (!pendingSteps || pendingSteps.length === 0) break;
+                const res = await runPendingStage(stages[i]);
+                if (res && res.style === 'output-error') {
+                    clearPendingCommand(true);
+                    break;
+                }
+            }
             return;
         }
 
@@ -839,7 +956,32 @@ function restoreConsoleHistory() {
         input.value = '';
         localStorage.removeItem(STORAGE_DRAFT_KEY);
         input.style.height = 'auto';
-        await executeCommand(rawText, { fromTwoStepBar: false });
+
+        const stages = splitCommandStages(rawText);
+        if (stages.length <= 1) {
+            await executeCommand(stages[0] || rawText, { fromTwoStepBar: false });
+            return;
+        }
+
+        const firstRes = await executeCommand(stages[0], { fromTwoStepBar: false });
+        if (firstRes && firstRes.style === 'output-error') {
+            clearPendingCommand(true);
+            return;
+        }
+
+        for (let i = 1; i < stages.length; i++) {
+            const stage = stages[i];
+            let stageRes = null;
+            if (pendingSteps && pendingSteps.length > 0) {
+                stageRes = await runPendingStage(stage);
+            } else {
+                stageRes = await executeCommand(stage, { fromTwoStepBar: false });
+            }
+            if (stageRes && stageRes.style === 'output-error') {
+                clearPendingCommand(true);
+                break;
+            }
+        }
     }
 </script>
 <script>
@@ -1006,7 +1148,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
     });
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/service-worker.js?v=20261127_1', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('/service-worker.js?v=20261128_1', { updateViaCache: 'none' })
             .then((reg) => {
                 if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
             })
