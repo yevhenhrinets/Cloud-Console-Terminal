@@ -1,4 +1,4 @@
-const CACHE_NAME = 'terminal-v63';
+const CACHE_NAME = 'terminal-v64';
 
 const URLS_TO_CACHE = [
     '/',
@@ -103,22 +103,32 @@ self.addEventListener('activate', (event) => {
     self.clients.claim();
 });
 
-// Перехват запросов: Network-First в обход HTTP-кэша с обновлением кэша и ignoreSearch fallback для ?v=...
+// Перехват запросов: только same-origin GET (сохраняя navigate-запросы и никогда не возвращая undefined)
 self.addEventListener('fetch', (event) => {
     const req = event.request;
     if (req.method !== 'GET') return;
 
-    const url = new URL(req.url);
-    const isSameOrigin = url.origin === self.location.origin;
+    let url;
+    try {
+        url = new URL(req.url);
+    } catch (e) {
+        return;
+    }
 
-    const networkPromise = isSameOrigin
-        ? fetch(new Request(req.url, { cache: 'no-store' }))
-        : fetch(req);
+    if (url.origin !== self.location.origin) return;
+    if (url.pathname.startsWith('/@') || url.pathname.startsWith('/src/') || url.pathname.startsWith('/node_modules/')) {
+        return;
+    }
+
+    const isNavigate = req.mode === 'navigate';
+    const networkPromise = isNavigate
+        ? fetch(req)
+        : fetch(new Request(req.url, { cache: 'no-store', credentials: req.credentials }));
 
     event.respondWith(
         networkPromise
             .then((response) => {
-                if (isSameOrigin && response && response.status === 200 && response.type === 'basic') {
+                if (response && response.status === 200 && response.type === 'basic') {
                     const clone = response.clone();
                     caches.open(CACHE_NAME).then((cache) => {
                         cache.put(url.pathname, clone).catch(() => {});
@@ -126,13 +136,24 @@ self.addEventListener('fetch', (event) => {
                 }
                 return response;
             })
-            .catch(() => {
-                return caches.match(req, { ignoreSearch: true }).then((cached) => {
-                    if (cached) return cached;
-                    if (req.mode === 'navigate') {
-                        return caches.match('/index.html', { ignoreSearch: true });
-                    }
-                    return cached;
+            .catch(async () => {
+                const cachedExact = await caches.match(req, { ignoreSearch: true });
+                if (cachedExact) return cachedExact;
+
+                const cachedPath = await caches.match(url.pathname, { ignoreSearch: true });
+                if (cachedPath) return cachedPath;
+
+                if (isNavigate) {
+                    const fallbackTerminal = await caches.match('/terminal.html', { ignoreSearch: true });
+                    if (fallbackTerminal) return fallbackTerminal;
+                    const fallbackIndex = await caches.match('/index.html', { ignoreSearch: true });
+                    if (fallbackIndex) return fallbackIndex;
+                }
+
+                return new Response('Offline / Resource unavailable', {
+                    status: 503,
+                    statusText: 'Service Unavailable',
+                    headers: { 'Content-Type': 'text/plain; charset=utf-8' }
                 });
             })
     );

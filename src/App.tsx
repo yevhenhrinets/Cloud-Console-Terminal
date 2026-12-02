@@ -71,6 +71,9 @@ export default function App() {
   const devAppUrl = 'https://ais-dev-chnak55kwbkbbooyikw4mw-618166997611.europe-west3.run.app';
   const preAppUrl = 'https://ais-pre-chnak55kwbkbbooyikw4mw-618166997611.europe-west3.run.app';
   const supabaseCallbackUrl = 'https://qecyotztitajldibychu.supabase.co/auth/v1/callback';
+  const openBaseUrl = (typeof window !== 'undefined' && !window.location.hostname.includes('google.com') && window.location.origin.startsWith('http'))
+    ? window.location.origin
+    : preAppUrl;
 
   const pages: PageConfig[] = [
     {
@@ -291,7 +294,7 @@ export default function App() {
                 <RotateCw className="w-3.5 h-3.5" />
               </button>
               <a
-                href={`${preAppUrl}${activePageConfig.url === '#' ? '/terminal.html' : activePageConfig.url}`}
+                href={`${openBaseUrl}${activePageConfig.url === '#' ? '/terminal.html' : activePageConfig.url}`}
                 target="_blank"
                 rel="noreferrer"
                 title="Відкрити сторінку окремо в браузері"
@@ -616,19 +619,19 @@ export default function App() {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 text-xs">
-                <a href={`${preAppUrl}/terminal.html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center gap-1">
+                <a href={`${openBaseUrl}/terminal.html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center gap-1">
                   /terminal.html <ExternalLink className="w-3 h-3" />
                 </a>
-                <a href={`${preAppUrl}/missions.html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center gap-1">
+                <a href={`${openBaseUrl}/missions.html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center gap-1">
                   /missions.html <ExternalLink className="w-3 h-3" />
                 </a>
-                <a href={`${preAppUrl}/dashboard.html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center gap-1">
+                <a href={`${openBaseUrl}/dashboard.html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center gap-1">
                   /dashboard.html <ExternalLink className="w-3 h-3" />
                 </a>
-                <a href={`${preAppUrl}/house/kitchen.html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center gap-1">
+                <a href={`${openBaseUrl}/house/kitchen.html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center gap-1">
                   /house/kitchen.html <ExternalLink className="w-3 h-3" />
                 </a>
-                <a href={`${preAppUrl}/house/hall.html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center gap-1">
+                <a href={`${openBaseUrl}/house/hall.html`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center gap-1">
                   /house/hall.html <ExternalLink className="w-3 h-3" />
                 </a>
               </div>

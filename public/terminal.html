@@ -281,12 +281,6 @@
         }
     }
     
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initTerminal);
-    } else {
-        initTerminal();
-    }
-    
 // Движок тиканья таймеров с поддержкой ends_at (не сбивается при закрытии вкладки)
 function initTimerEngine() {
     let lastSecond = -1;
@@ -379,10 +373,6 @@ async function tickTimers() {
         console.error('Ошибка движка таймеров:', err);
     }
 }
-
-document.addEventListener('DOMContentLoaded', () => {
-    initTimerEngine();
-});
 </script>
 <script>
     const terminal = document.getElementById('terminal');
@@ -877,34 +867,6 @@ function restoreConsoleHistory() {
         return result;
     }
 
-    function splitCommandStages(raw) {
-        const str = String(raw || '');
-        const stages = [];
-        let current = '';
-        let quote = null;
-        for (let i = 0; i < str.length; i++) {
-            const ch = str[i];
-            if (quote) {
-                current += ch;
-                if (ch === quote && str[i - 1] !== '\\') {
-                    quote = null;
-                }
-            } else if (ch === '"' || ch === "'") {
-                quote = ch;
-                current += ch;
-            } else if (ch === ';') {
-                const trimmed = current.trim();
-                if (trimmed) stages.push(trimmed);
-                current = '';
-            } else {
-                current += ch;
-            }
-        }
-        const tail = current.trim();
-        if (tail) stages.push(tail);
-        return stages;
-    }
-
     async function runPendingStage(payloadText) {
         const stepsSnapshot = [...pendingSteps];
         const stepLabelSnapshot = pendingStepLabel;
@@ -927,27 +889,13 @@ function restoreConsoleHistory() {
         const rawText = input.value;
 
         if (pendingSteps && pendingSteps.length > 0) {
-            const stages = splitCommandStages(rawText);
-            if (stages.length === 0) {
+            const payloadText = String(rawText || '').trim();
+            if (!payloadText) {
                 const activeLabel = pendingSteps[pendingSteps.length - 1];
                 printOutput(`⚠️ Введите значение для "${activeLabel}" или нажмите ✕ для отмены.`, 'output-error', false);
                 return;
             }
-            if (stages.length === 1) {
-                await runPendingStage(stages[0]);
-                return;
-            }
-            input.value = '';
-            localStorage.removeItem(STORAGE_DRAFT_KEY);
-            input.style.height = 'auto';
-            for (let i = 0; i < stages.length; i++) {
-                if (!pendingSteps || pendingSteps.length === 0) break;
-                const res = await runPendingStage(stages[i]);
-                if (res && res.style === 'output-error') {
-                    clearPendingCommand(true);
-                    break;
-                }
-            }
+            await runPendingStage(payloadText);
             return;
         }
 
@@ -957,31 +905,7 @@ function restoreConsoleHistory() {
         localStorage.removeItem(STORAGE_DRAFT_KEY);
         input.style.height = 'auto';
 
-        const stages = splitCommandStages(rawText);
-        if (stages.length <= 1) {
-            await executeCommand(stages[0] || rawText, { fromTwoStepBar: false });
-            return;
-        }
-
-        const firstRes = await executeCommand(stages[0], { fromTwoStepBar: false });
-        if (firstRes && firstRes.style === 'output-error') {
-            clearPendingCommand(true);
-            return;
-        }
-
-        for (let i = 1; i < stages.length; i++) {
-            const stage = stages[i];
-            let stageRes = null;
-            if (pendingSteps && pendingSteps.length > 0) {
-                stageRes = await runPendingStage(stage);
-            } else {
-                stageRes = await executeCommand(stage, { fromTwoStepBar: false });
-            }
-            if (stageRes && stageRes.style === 'output-error') {
-                clearPendingCommand(true);
-                break;
-            }
-        }
+        await executeCommand(rawText, { fromTwoStepBar: false });
     }
 </script>
 <script>
@@ -1020,7 +944,9 @@ async function reloadTerminalPage() {
 
 function syncViewportHeight() {
     const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    document.documentElement.style.setProperty('--app-height', `${vh}px`);
+    if (document.documentElement && document.documentElement.style && typeof document.documentElement.style.setProperty === 'function') {
+        document.documentElement.style.setProperty('--app-height', `${vh}px`);
+    }
     if (window.scrollY !== 0 || window.scrollX !== 0) {
         window.scrollTo(0, 0);
     }
@@ -1051,7 +977,7 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
-document.addEventListener('DOMContentLoaded', () => {
+function bootstrapTerminalPage() {
     syncViewportHeight();
     const commandInput = document.getElementById('command-input');
     if (commandInput) {
@@ -1074,7 +1000,15 @@ document.addEventListener('DOMContentLoaded', () => {
         updateTerminalBgPrompt();
         window.BackgroundModeSync.subscribe(updateTerminalBgPrompt);
     }
-});
+    initTimerEngine();
+    initTerminal();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrapTerminalPage);
+} else {
+    bootstrapTerminalPage();
+}
 
 let terminalBgForceOpen = false;
 async function updateTerminalBgPrompt() {
@@ -1148,7 +1082,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
     });
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/service-worker.js?v=20261128_1', { updateViaCache: 'none' })
+        navigator.serviceWorker.register('/service-worker.js?v=20261129_1', { updateViaCache: 'none' })
             .then((reg) => {
                 if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
             })
