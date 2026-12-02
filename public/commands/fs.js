@@ -353,7 +353,7 @@
         }
     });
 
-    // 7. Команда edit directory / rename directory (строго папки LocalFS: 1 строка, `;`-этапы или 3 шага)
+    // 7. Команда edit directory / rename directory (строго папки LocalFS: 1 строка или пошагово)
     CommandRegistry.register({
         names: [
             'edit directory', 'rename directory',

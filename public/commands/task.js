@@ -94,7 +94,7 @@ async function findBuildingMatch(userId, buildingQuery) {
     }
 }
 
-// 1. Добавление задачи: Add task (пошагово: with name -> in building -> time; поддержка 1 строки и `;`)
+// 1. Добавление задачи: Add task (пошагово: with name -> in building -> time; поддержка 1 строки)
 async function handleAddTask(parameters, options = {}) {
     const currentUser = await fetchCurrentUser();
     if (!currentUser) return { response: t('not_authorized'), style: 'output-error' };
@@ -299,7 +299,7 @@ async function handleAddTask(parameters, options = {}) {
     return await modifyTaskInBuilding(currentUser.id, buildingQuery, taskName, durationStr, 'add');
 }
 
-// 2. Удаление задачи: Del task / Delete task (пошагово: with name -> in building; поддержка 1 строки и `;`)
+// 2. Удаление задачи: Del task / Delete task (пошагово: with name -> in building; поддержка 1 строки)
 async function handleDeleteTask(parameters, options = {}) {
     const currentUser = await fetchCurrentUser();
     if (!currentUser) return { response: t('not_authorized'), style: 'output-error' };
@@ -330,7 +330,7 @@ async function handleDeleteTask(parameters, options = {}) {
             return rejectInlineParamsError(
                 baseCmd,
                 'Отнести на кухню in building Таблетки',
-                '💡 Либо пошагово: `delete task` ➔ название задачи ➔ постройка (или через `;`).'
+                '💡 Либо пошагово: `delete task` ➔ название задачи ➔ постройка.'
             );
         }
         return {
@@ -486,7 +486,7 @@ async function handleShowTasks(parameters, options = {}, forceFilterMode = false
                     resp += `  • ${t.name} (${t.duration} сек)${costText}\n`;
                 });
             } else {
-                resp += `  • (нет задач — добавьте через \`add task\` в 2 этапа)\n`;
+                resp += `  • (нет задач — добавьте пошагово через \`add task\`)\n`;
             }
         });
         return { response: resp, style: 'output-info', isHtml: true };
@@ -507,7 +507,7 @@ async function handleShowTasks(parameters, options = {}, forceFilterMode = false
         if (error) throw error;
 
         if (!data || data.length === 0) {
-            return { response: '📋 Задачи не найдены. Создайте первую: `add task` (в 2 этапа).', style: 'output-info' };
+            return { response: '📋 Задачи не найдены. Создайте первую: `add task` (пошагово).', style: 'output-info' };
         }
 
         let resp = '📋 Задачи в ваших постройках:\n';
@@ -522,7 +522,7 @@ async function handleShowTasks(parameters, options = {}, forceFilterMode = false
                     resp += `  • ${t.name} (${t.duration} сек)${costText}\n`;
                 });
             } else {
-                resp += `  • (нет задач — добавьте через \`add task\` в 2 этапа)\n`;
+                resp += `  • (нет задач — добавьте пошагово через \`add task\`)\n`;
             }
         });
         return { response: resp, style: 'output-info', isHtml: true };

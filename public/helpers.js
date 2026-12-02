@@ -7748,6 +7748,7 @@ if (typeof window !== 'undefined') {
             `terminal_custom_aliases_${uid}`,
             `terminal_missions_v1::${uid}`,
             `${USER_HOUSES_STORAGE_PREFIX}::${uid}`,
+            `${USER_HOUSES_PENDING_PREFIX}::${uid}`,
             `terminal_pending_house_layouts::${uid}`
         ];
         try {

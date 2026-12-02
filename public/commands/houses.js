@@ -133,7 +133,7 @@
         return { cleanName: text.replace(/\s+/g, ' ').trim(), w, h, col, row };
     }
 
-    // 2. Add room (4+ этапа или 1 строка / `;`: Add room -> kitchen [with size WxH] [at col,row] -> to house -> 2/House_name)
+    // 2. Add room (пошагово или 1 строка: Add room -> kitchen [with size WxH] [at col,row] -> to house -> 2/House_name)
     CommandRegistry.register({
         names: ['add room', 'create room', 'new room', 'добавить комнату', 'додати кімнату'],
         description: 'Добавить комнату любого размера (WxH, напр: 8x6) в дом: Add room ➔ имя [with size WxH] [at col,row] ➔ to house ➔ дом',
@@ -361,7 +361,7 @@
     // 3. Add thing (парсер сам подставляет with size, to room, of house, with queue id)
     CommandRegistry.register({
         names: ['add thing', 'add item', 'add furniture', 'new thing', 'добавить предмет', 'добавить вещь', 'додати річ', 'додати предмет'],
-        description: 'Добавить предмет в комнату дома (поэтапно, через `;` или одной строкой): Add thing <предмет> [with size WxH] to room <комната> of house <дом> [with queue id <номер>]',
+        description: 'Добавить предмет в комнату дома (пошагово или одной строкой): Add thing <предмет> [with size WxH] to room <комната> of house <дом> [with queue id <номер>]',
         category: 'House',
         usage: 'add thing Кровать with size 2x4 to room Спальня of house Дом 1 with queue id 0',
         handler: async (parameters, options = {}) => {
@@ -415,7 +415,7 @@
                     const shapeText = res.thing.shape && res.thing.shape !== 'rect' ? `, форма: ${res.thing.shape}` : '';
                     const doorText = Math.min(res.thing.w, res.thing.h) <= 2 ? 'проходит в двери (≤ 2 пл.)' : 'не проходит в двери (> 2 пл.)';
                     return {
-                        response: `✅ Предмет "${res.thing.name}" (${res.thing.w}×${res.thing.h}${colorText}${shapeText}, ${qText}, ${doorText}) размещён в комнате "${res.room.name}" дома "${res.house.name}" (коорд. ${res.thing.col},${res.thing.row}, ID: \`${res.thing.id}\`).\n${syncText}\n💡 Изменить позже: \`make size of\`, \`color thing\`, \`add link\`.`,
+                        response: `✅ Предмет "${res.thing.name}" (${res.thing.w}×${res.thing.h}${colorText}${shapeText}, ${qText}, ${doorText}) размещён в комнате "${res.room.name}" дома "${res.house.name}" (коорд. ${res.thing.col},${res.thing.row}, ID: \`${res.thing.id}\`).\n${syncText}\n💡 Изменить позже: \`make size of thing\`, \`color thing\`, \`add link\`.`,
                         style: 'output-success'
                     };
                 } catch (err) {
@@ -2064,10 +2064,24 @@
         }
     });
 
-    // 17. Быстрое изменение размера любой вещи (одной строкой, через `;` или поэтапно):
+    // 16.9. Строгое уточнение объекта для make size of: обязательно указать thing или room ДО параметров
+    CommandRegistry.register({
+        names: ['make size of', 'make size', 'set size of', 'set size'],
+        description: 'Уточните объект изменения размера ДО параметров: make size of thing или make size of room',
+        category: 'House',
+        usage: 'make size of thing <предмет> ... equal <W>x<H> | make size of room <комната> ... equal <W>x<H>',
+        handler: async () => {
+            return {
+                response: '⚠️ Укажите объект (`thing` или `room`) в названии команды ДО указания параметров:\n• Предмет: `make size of thing` (или `make size of thing Шкаф in room Спальня of house Дом 1 equal 2x2`)\n• Комната: `make size of room` (или `make size of room Кухня of house Дом 1 equal 8x6`)',
+                style: 'output-error'
+            };
+        }
+    });
+
+    // 17. Быстрое изменение размера любой вещи (одной строкой или поэтапно, с обязательным словом thing ДО параметров):
     // make size of thing Кровать 2 in the room Спальня of house Дом 2 equal 1x2
     CommandRegistry.register({
-        names: ['make size of thing', 'make size thing', 'set size of thing', 'make size of', 'make size', 'set size of', 'set size', 'размер предмета', 'задать размер', 'розмір предмета'],
+        names: ['make size of thing', 'make size thing', 'set size of thing', 'размер предмета', 'задать размер', 'розмір предмета'],
         description: 'Изменить размер X×Y любого предмета в комнате (X — горизонталь, Y — вертикаль): make size of thing <предмет> in room <комната> of house <дом> equal <X>x<Y>',
         category: 'House',
         usage: 'make size of thing Кровать 2 in room Спальня of house Дом 2 equal 1x2',
@@ -2075,8 +2089,7 @@
             const { user, error } = await requireAuthedUserForHouses();
             if (error) return error;
 
-            const matchedCmd = String((parameters && parameters.matchedCmd) || 'make size of thing').trim().toLowerCase();
-            const baseLabel = matchedCmd.includes('thing') ? 'make size of thing' : 'make size of';
+            const baseLabel = 'make size of thing';
             let rawArgs = (parameters && parameters.raw_args ? String(parameters.raw_args) : '').trim();
 
             const executeResize = async ({ itemRef, roomRef, houseRef, sizeRaw }) => {
@@ -2144,9 +2157,6 @@
 
             // 1) Однострочный режим: make size of thing Кровать 2 in the room Спальня of house Дом 2 equal 1x2
             if ((!options || !options.fromTwoStepBar) && rawArgs) {
-                if (matchedCmd === 'make size of' && /^(?:thing|item|предмет|вещь)\s+\S+/i.test(rawArgs)) {
-                    rawArgs = rawArgs.replace(/^(?:thing|item|предмет|вещь)\s+/i, '').trim();
-                }
                 const parsed = window.UserHousesSync && typeof window.UserHousesSync.parseMakeSizeArgs === 'function'
                     ? window.UserHousesSync.parseMakeSizeArgs(rawArgs)
                     : null;
@@ -2175,7 +2185,7 @@
             const payload = String(options.stepPayload !== undefined ? options.stepPayload : rawArgs).trim();
             const lastChip = String(steps[steps.length - 1] || '').trim().toLowerCase();
 
-            // Если пользователь написал `make size of; thing; Шкаф`
+            // Если пользователь повторно ввёл `thing`
             if ((steps.length === 1 || lastChip === 'thing') && isKeywordStep(payload, ['thing', 'item', 'предмет', 'вещь'])) {
                 return {
                     response: '🪑 Введите название или ID предмета (напр: `Шкаф`, `Кровать 2`).',
@@ -2321,7 +2331,7 @@
             'перейменувати будинок',
             'перейменувати дім'
         ],
-        description: 'Переименовать дом: Rename house Дом 1 to Чапаева (поддерживает 1 строку, `;` и пошаговый ввод)',
+        description: 'Переименовать дом: Rename house Дом 1 to Чапаева (поддерживает 1 строку и пошаговый ввод)',
         category: 'House',
         usage: 'Rename house Дом 1 to Чапаева',
         handler: async (parameters, options = {}) => {

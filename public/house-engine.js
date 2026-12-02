@@ -951,16 +951,30 @@
                 const fill = pal ? pal.main : '#334155';
                 const stroke = pal ? pal.light : '#38bdf8';
                 const inner = pal ? pal.deep : '#1e293b';
+                const vw = Math.max(1, Number(bw) || 2) * 100;
+                const vh = Math.max(1, Number(bh) || 2) * 100;
+                const minDim = Math.min(vw, vh);
+                const pad = Math.round(minDim * 0.1);
+                const inset = Math.round(minDim * 0.18);
+                const sw = Math.max(4, Math.round(minDim * 0.036));
+                const innerSw = Math.max(2, Math.round(sw * 0.5));
                 if (shape === 'round') {
-                    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="32 32 448 448" preserveAspectRatio="${aspect}" class="appliance-object">
-                        <circle cx="256" cy="256" r="204" fill="${fill}" stroke="${stroke}" stroke-width="16"/>
-                        <circle cx="256" cy="256" r="144" fill="${inner}" stroke="#64748b" stroke-width="8"/>
+                    const rx = Math.max(10, Math.round(vw / 2 - pad));
+                    const ry = Math.max(10, Math.round(vh / 2 - pad));
+                    const irx = Math.max(6, Math.round(rx * 0.72));
+                    const iry = Math.max(6, Math.round(ry * 0.72));
+                    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" class="appliance-object">
+                        <ellipse cx="${vw / 2}" cy="${vh / 2}" rx="${rx}" ry="${ry}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+                        <ellipse cx="${vw / 2}" cy="${vh / 2}" rx="${irx}" ry="${iry}" fill="${inner}" stroke="#64748b" stroke-width="${innerSw}"/>
                     </svg>`;
                 }
-                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="32 32 448 448" preserveAspectRatio="${aspect}" class="appliance-object">
-                    <rect x="52" y="52" width="408" height="408" rx="44" fill="${fill}" stroke="${stroke}" stroke-width="16"/>
-                    <rect x="92" y="92" width="328" height="328" rx="28" fill="${inner}" stroke="#64748b" stroke-width="8"/>
-                    <circle cx="256" cy="230" r="64" fill="${stroke}" opacity="0.45"/>
+                const rOuter = Math.max(8, Math.round(minDim * 0.11));
+                const rInner = Math.max(4, Math.round(minDim * 0.07));
+                const cr = Math.max(8, Math.round(minDim * 0.15));
+                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" class="appliance-object">
+                    <rect x="${pad}" y="${pad}" width="${vw - pad * 2}" height="${vh - pad * 2}" rx="${rOuter}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+                    <rect x="${inset}" y="${inset}" width="${vw - inset * 2}" height="${vh - inset * 2}" rx="${rInner}" fill="${inner}" stroke="#64748b" stroke-width="${innerSw}"/>
+                    <circle cx="${vw / 2}" cy="${vh / 2}" r="${cr}" fill="${stroke}" opacity="0.45"/>
                 </svg>`;
             }
         }
@@ -2821,7 +2835,7 @@
             window.location.reload();
         });
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/service-worker.js?v=20261128_1', { updateViaCache: 'none' })
+            navigator.serviceWorker.register('/service-worker.js?v=20261202_1', { updateViaCache: 'none' })
                 .then((reg) => {
                     if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
                 })
